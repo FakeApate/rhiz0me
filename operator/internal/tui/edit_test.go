@@ -430,3 +430,24 @@ func TestSpinnerTicksReachHomeBehindOverlay(t *testing.T) {
 		t.Fatal("spinner stalled behind the overlay")
 	}
 }
+
+func TestCtrlCOverOverlayAsksThenQuits(t *testing.T) {
+	a, _, _ := newEditApp(t, "n1")
+	a = addPort(a, "8080", "127.0.0.1:80")
+	a, _ = send(a, press("?"))
+	if a.overlay == nil {
+		t.Fatal("help did not open")
+	}
+	a, cmd := send(a, press("ctrl+c"))
+	a = run(a, cmd)
+	if _, ok := a.overlay.(confirmDialog); !ok {
+		t.Fatalf("ctrl+c over help should ask, overlay %T", a.overlay)
+	}
+	_, cmd = send(a, press("ctrl+c"))
+	if cmd == nil {
+		t.Fatal("second ctrl+c returned no command")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("second ctrl+c should quit")
+	}
+}

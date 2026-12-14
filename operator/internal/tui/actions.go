@@ -132,7 +132,7 @@ func (d *downloadDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return d, tea.Batch(closeOverlay, flashCmd(msg.note, false))
 	case tea.KeyPressMsg:
 		switch {
-		case msg.String() == "esc":
+		case msg.String() == "esc": // literal: these dialogs take typed text, so q is not Back
 			if d.busy {
 				d.cancel()
 			}

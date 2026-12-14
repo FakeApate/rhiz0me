@@ -197,7 +197,7 @@ func (h *homeModel) resize(w, ht int) {
 func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 	if h.filtering {
 		switch {
-		case key.Matches(msg, k.Back):
+		case msg.String() == "esc": // not Back: q must stay typeable
 			h.filter.Reset()
 		case key.Matches(msg, k.Open):
 		default:
@@ -231,7 +231,7 @@ func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 		}
 	case key.Matches(msg, k.FocusLeft) && h.focus == paneDetail:
 		h.setFocus(paneList)
-	case key.Matches(msg, k.FocusLeft):
+	case key.Matches(msg, k.FocusLeft): // the list is the leftmost pane
 	case h.focus == paneDetail:
 		var handled bool
 		if cmd, handled = h.detail.infoKey(msg); handled {

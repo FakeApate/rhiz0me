@@ -115,7 +115,7 @@ func (e eventsModel) selected() (console.EventView, bool) {
 func (e *eventsModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 	if e.filtering {
 		switch {
-		case key.Matches(msg, k.Back):
+		case msg.String() == "esc": // not Back: q must stay typeable
 			e.filter.Reset()
 		case key.Matches(msg, k.Open):
 		default:

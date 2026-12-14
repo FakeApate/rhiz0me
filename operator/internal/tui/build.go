@@ -97,7 +97,7 @@ func (m *mintDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		})
 	case tea.KeyPressMsg:
 		if m.busy {
-			if msg.String() == "esc" {
+			if msg.String() == "esc" { // literal: the mint form takes typed text, so q is not Back
 				m.cancel()
 				return m, closeOverlay
 			}

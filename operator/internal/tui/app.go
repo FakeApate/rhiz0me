@@ -260,7 +260,10 @@ func (a *app) openNode(m openNodeMsg) tea.Cmd {
 func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case key.Matches(msg, a.keys.Quit):
-		if n := a.home.detail.stagedCount(); n > 0 && a.overlay == nil {
+		// ctrl+c asks first when edits are staged, even over an overlay; over the ask
+		// itself it quits, and without staged edits it always quits.
+		_, asking := a.overlay.(confirmDialog)
+		if n := a.home.detail.stagedCount(); n > 0 && !asking {
 			return confirm(fmt.Sprintf("discard %d unsent changes?", n), tea.Quit)
 		}
 		return tea.Quit

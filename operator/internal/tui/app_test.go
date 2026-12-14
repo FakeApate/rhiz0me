@@ -466,3 +466,92 @@ func TestOnlyFocusedPaneTableIsFocused(t *testing.T) {
 		t.Fatal("enter should move focus to the detail table only")
 	}
 }
+
+func TestFilterAcceptsQ(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{}, press("/"))
+	a = typeText(a, "qq")
+	if !a.home.filtering || a.home.filter.Value() != "qq" {
+		t.Fatalf("filtering=%v value=%q", a.home.filtering, a.home.filter.Value())
+	}
+}
+
+func TestDashboardBackLadder(t *testing.T) {
+	core := startCore(t, "n1", "n2")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{}, press("/"))
+	a = typeText(a, "n")
+	a, _ = send(a, press("enter"), press("enter")) // apply the filter, focus the detail
+	a.home.detail.paneOpen = true
+	a, _ = send(a, press("q"))
+	if a.home.detail.paneOpen || a.home.focus != paneDetail {
+		t.Fatal("q should close the data pane first")
+	}
+	a, _ = send(a, press("q"))
+	if a.home.focus != paneList || a.home.filter.Value() != "n" {
+		t.Fatal("q should focus the list, keeping the filter")
+	}
+	a, _ = send(a, press("q"))
+	if a.home.filter.Value() != "" {
+		t.Fatal("q should clear the filter")
+	}
+	a, cmd := send(a, press("q"))
+	if cmd != nil || a.home.focus != paneList || a.screen != screenHome {
+		t.Fatal("q on a bare list should do nothing")
+	}
+}
+
+func TestPagingKeys(t *testing.T) {
+	tk, pk := tableKeys(), paneKeys()
+	for _, c := range []struct {
+		k string
+		b key.Binding
+	}{
+		{"ctrl+d", tk.HalfPageDown}, {"ctrl+u", tk.HalfPageUp},
+		{"ctrl+d", pk.HalfPageDown}, {"ctrl+u", pk.HalfPageUp},
+		{"ctrl+f", tk.PageDown}, {"ctrl+b", tk.PageUp},
+		{"ctrl+f", pk.PageDown}, {"ctrl+b", pk.PageUp},
+		{"shift+left", pk.Left}, {"shift+right", pk.Right},
+	} {
+		m := press(c.k)
+		switch c.k {
+		case "ctrl+f":
+			m = tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl}
+		case "ctrl+b":
+			m = tea.KeyPressMsg{Code: 'b', Mod: tea.ModCtrl}
+		case "shift+left":
+			m = tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModShift}
+		case "shift+right":
+			m = tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModShift}
+		}
+		if !key.Matches(m, c.b) {
+			t.Fatalf("%s does not match", c.k)
+		}
+	}
+	if key.Matches(press("left"), pk.Left) || key.Matches(press("right"), pk.Right) {
+		t.Fatal("plain arrows must not scroll the pane")
+	}
+}
+
+func TestQLeavesEventsLikeEsc(t *testing.T) {
+	a, _ := newInfoApp(t, &infoEnv{}, testEvents(), "n1")
+	a, _ = send(a, press("E"))
+	if a.screen != screenEvents {
+		t.Fatal("E did not open events")
+	}
+	a, cmd := send(a, press("q"))
+	if cmd != nil {
+		a, _ = send(a, cmd())
+	}
+	if a.screen != screenHome {
+		t.Fatalf("q left screen %v", a.screen)
+	}
+}
+
+func TestEventsFilterAcceptsQ(t *testing.T) {
+	a, _ := newInfoApp(t, &infoEnv{}, testEvents(), "n1")
+	a, _ = send(a, press("E"), press("/"))
+	a = typeText(a, "qq")
+	if !a.events.filtering || a.events.filter.Value() != "qq" {
+		t.Fatalf("filtering=%v value=%q", a.events.filtering, a.events.filter.Value())
+	}
+}
