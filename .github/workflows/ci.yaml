@@ -60,11 +60,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - name: trust the workspace
+        # The job runs as root in a container, but the runner user owns the checkout.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: regenerate
         run: |
           apt-get update
           apt-get install -y --no-install-recommends curl
           go install github.com/bufbuild/buf/cmd/buf@v1.70.0
+          # Plugin versions match gen/go.mod, so regenerated headers stay identical.
+          go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.11
+          go install connectrpc.com/connect/cmd/protoc-gen-connect-go@v1.21.1
           export PATH="$(go env GOPATH)/bin:$PATH"
           (cd contracts/proto && buf generate)
           (cd services/factory/registry && go tool sqlc generate)
@@ -101,5 +107,8 @@ jobs:
           apt-get update
           apt-get install -y --no-install-recommends git python3 ca-certificates
       - uses: actions/checkout@v7
+      - name: trust the workspace
+        # The job runs as root in a container, but the runner user owns the checkout.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: documentation gate
         run: ./scripts/docs-check.sh
