@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -36,6 +37,7 @@ type mintEnv struct {
 	mode   os.FileMode
 	runs   int
 	fail   bool
+	cmds   []*exec.Cmd
 }
 
 func newMintEnv(t *testing.T) *mintEnv {
@@ -60,7 +62,8 @@ func newMintEnv(t *testing.T) *mintEnv {
 	return e
 }
 
-func (e *mintEnv) builder(_ context.Context, _, out, _, work string) error {
+func (e *mintEnv) builder(ctx context.Context, src, out, arch, work string) error {
+	e.cmds = append(e.cmds, operatorBuildCmd(ctx, src, out, arch, work))
 	e.runs++
 	e.work = work
 	st, err := os.Stat(work)
@@ -228,16 +231,29 @@ func TestRevoke(t *testing.T) {
 }
 
 func TestOperatorBuildCmdCarriesNoKey(t *testing.T) {
-	key := base64.StdEncoding.EncodeToString(newKey(t))
-	t.Setenv("PATH", os.Getenv("PATH"))
-	cmd := operatorBuildCmd(context.Background(), "/src", "/out/bin", "arm64", "/work")
-	all := strings.Join(append(cmd.Args, cmd.Env...), "\x00")
+	e := newMintEnv(t)
+	if err := e.mint(t); err != nil {
+		t.Fatal(err)
+	}
+	key := mintedConsts(t, e.minted)["mintedKey"]
+	if len(e.cmds) != 1 || len(key) < 16 {
+		t.Fatalf("cmds %d key len %d", len(e.cmds), len(key))
+	}
+	all := strings.Join(append(e.cmds[0].Args, e.cmds[0].Env...), "\x00")
 	for i := 0; i+16 <= len(key); i++ {
 		if strings.Contains(all, key[i:i+16]) {
 			t.Fatalf("key substring at %d in build command", i)
 		}
 	}
-	if !strings.Contains(all, "GOARCH=arm64") || !strings.Contains(all, "GOCACHE=/work/cache") {
-		t.Errorf("env %v", cmd.Env)
+	if !strings.Contains(all, "GOARCH=amd64") || !strings.Contains(all, "GOCACHE="+filepath.Join(e.work, "cache")) {
+		t.Errorf("env %v", e.cmds[0].Env)
+	}
+}
+
+func TestMintRejectsPlainHTTP(t *testing.T) {
+	e := newMintEnv(t)
+	e.opts.MonitorAddr = "http://m:2"
+	if err := e.mint(t); err == nil || e.runs != 0 {
+		t.Fatalf("err %v runs %d", err, e.runs)
 	}
 }

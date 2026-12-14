@@ -12,16 +12,20 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/fakeapate/rhiz0me/mtls"
 )
+
+var errOperatorNotFound = errors.New("operator not found")
 
 var operatorNameRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
@@ -65,6 +69,11 @@ func mintOperator(ctx context.Context, a operatorAuditor, cfg Config, o mintOpti
 	}
 	if o.Arch != "amd64" && o.Arch != "arm64" {
 		return fmt.Errorf("unsupported --arch %q: want amd64 or arm64", o.Arch)
+	}
+	for _, a := range []string{o.FactoryAddr, o.MonitorAddr} {
+		if !strings.HasPrefix(a, "https://") {
+			return fmt.Errorf("address %q must start with https://", a)
+		}
 	}
 	existing, err := mtls.ReadPins(operatorsPath(cfg))
 	if err != nil {
@@ -170,7 +179,7 @@ func rewriteOperators(path string, edit func([]string) ([]string, bool)) error {
 	}
 	lines, ok := edit(lines)
 	if !ok {
-		return fs.ErrNotExist
+		return errOperatorNotFound
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".operators-*")
 	if err != nil {
@@ -208,7 +217,7 @@ func revokeOperator(ctx context.Context, a operatorAuditor, cfg Config, name str
 		}
 		return keep, found
 	})
-	if errors.Is(err, fs.ErrNotExist) {
+	if errors.Is(err, errOperatorNotFound) {
 		return fmt.Errorf("unknown operator %q", name)
 	}
 	if err != nil {
@@ -222,8 +231,8 @@ func listOperators(cfg Config, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	for n, k := range pins {
-		fmt.Fprintf(w, "%s  %s\n", n, base64.StdEncoding.EncodeToString(k))
+	for _, n := range slices.Sorted(maps.Keys(pins)) {
+		fmt.Fprintf(w, "%s  %s\n", n, base64.StdEncoding.EncodeToString(pins[n]))
 	}
 	return nil
 }
