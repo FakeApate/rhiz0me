@@ -32,15 +32,14 @@ func statusText(snap console.Snapshot, now time.Time) string {
 	return strings.Join(parts, "  ")
 }
 
-// footerLine renders key and description pairs, then the always-present tab and help keys.
+// footerLine renders key and description pairs, led by the always-present help and tab keys so truncation drops action hints first.
 func footerLine(bs []key.Binding) string {
-	var parts []string
+	parts := []string{accentStyle.Render("?") + " help", accentStyle.Render("tab") + " tabs"}
 	for _, b := range bs {
 		if b.Enabled() {
 			parts = append(parts, accentStyle.Render(b.Help().Key)+" "+b.Help().Desc)
 		}
 	}
-	parts = append(parts, accentStyle.Render("tab")+" tabs", accentStyle.Render("?")+" help")
 	return strings.Join(parts, "  ")
 }
 

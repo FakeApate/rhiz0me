@@ -260,7 +260,7 @@ func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		}
 		return a.home.update(msg, a.keys)
 	case key.Matches(msg, a.keys.Help):
-		*a = a.withOverlay(newHelpOverlay(a.keys))
+		*a = a.withOverlay(newHelpOverlay(a.keys, a.height))
 		return nil
 	case key.Matches(msg, a.keys.CloseTab):
 		return a.closeTab(a.active)

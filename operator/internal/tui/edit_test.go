@@ -407,9 +407,59 @@ func TestHelpListsScreenKeys(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
 	a, _ = send(a, press("?"))
 	c := content(a)
-	for _, w := range []string{"mint", "builds", "events", "push", "undo all", "Global", "Dashboard", "Build"} {
+	for _, w := range []string{"mint", "builds", "events", "push", "undo all"} {
 		if !strings.Contains(c, w) {
 			t.Fatalf("help lacks %q:\n%s", w, c)
+		}
+	}
+}
+
+func TestHelpGroupsListTheirOwnKeys(t *testing.T) {
+	o := newHelpOverlay(newKeyMap(), 40)
+	var names []string
+	for _, g := range o.groups {
+		names = append(names, g.name)
+	}
+	if strings.Join(names, ",") != "Global,Dashboard,Events,Builds,Build" {
+		t.Fatalf("groups %v", names)
+	}
+	want := map[string][]string{
+		"Global":    {"quit", "close tab", "next tab"},
+		"Dashboard": {"open", "mint", "download", "sub-tab", "undo all", "push"},
+		"Events":    {"data", "open node", "filter"},
+		"Builds":    {"open", "refresh"},
+		"Build":     {"scroll", "open node", "close"},
+	}
+	for _, g := range o.groups {
+		blk := sgr.ReplaceAllString(g.block(), "")
+		if !strings.HasPrefix(blk, g.name+"\n") {
+			t.Fatalf("%s lacks its heading:\n%s", g.name, blk)
+		}
+		for _, w := range want[g.name] {
+			if !strings.Contains(blk, w) {
+				t.Fatalf("%s lacks %q:\n%s", g.name, w, blk)
+			}
+		}
+	}
+}
+
+func TestHelpFitsSmallTerminal(t *testing.T) {
+	a, _, _ := newEditApp(t, "n1")
+	a, _ = send(a, tea.WindowSizeMsg{Width: 80, Height: 24}, press("?"))
+	o, ok := a.overlay.(helpOverlay)
+	if !ok {
+		t.Fatal("help did not open")
+	}
+	body := sgr.ReplaceAllString(o.View().Content, "")
+	for _, g := range o.groups {
+		if !strings.Contains(body, g.name) {
+			t.Fatalf("help body lacks heading %q:\n%s", g.name, body)
+		}
+	}
+	c := plain(a)
+	for _, w := range []string{"Global", "scroll", "refresh", "data", "sub-tab", "quit"} {
+		if !strings.Contains(c, w) {
+			t.Fatalf("clipped at 80x24, lacks %q:\n%s", w, c)
 		}
 	}
 }

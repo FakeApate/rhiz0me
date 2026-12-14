@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -50,17 +51,23 @@ type helpGroup struct {
 	keys []key.Binding
 }
 
-// helpOverlay lists every key by screen; any key closes it.
-type helpOverlay struct{ groups []helpGroup }
+// helpOverlay lists every key by screen in columns that fit the terminal height; any key
+// closes it.
+type helpOverlay struct {
+	groups []helpGroup
+	height int // rows available for the columns
+}
 
-func newHelpOverlay(k keyMap) helpOverlay {
-	return helpOverlay{groups: []helpGroup{
-		{"Global", []key.Binding{k.NextTab, k.PrevTab, k.JumpTab, k.CloseTab, k.Mint, k.Builds, k.Events, k.Help, k.Quit}},
-		{"Dashboard", []key.Binding{k.Open, k.Filter, k.Back, k.FocusLeft, k.FocusRight, k.PrevSub, k.NextSub,
-			k.Download, k.Copy, k.Revoke, k.Add, k.Edit, k.Remove, k.Undo, k.UndoAll, k.Push, k.Fetch}},
-		{"Events", []key.Binding{k.Open, k.OpenNode, k.Filter}},
-		{"Builds", []key.Binding{k.Open, k.Fetch}},
-		{"Build", []key.Binding{k.Open, k.Back}},
+// newHelpOverlay builds the groups from the tabs' own key sets for a terminal h rows tall.
+func newHelpOverlay(k keyMap, h int) helpOverlay {
+	scroll, open, closeTab := buildKeys()
+	dash := slices.Concat(homeListKeys(k), homeNavKeys(), []key.Binding{k.JumpTab}, homeEditKeys(k), []key.Binding{k.Fetch})
+	return helpOverlay{height: h - 6, groups: []helpGroup{
+		{"Global", []key.Binding{k.NextTab, k.PrevTab, k.CloseTab, k.Builds, k.Events, k.Help, k.Quit}},
+		{"Dashboard", dash},
+		{"Events", eventsKeys(k)},
+		{"Builds", buildsKeys()},
+		{"Build", []key.Binding{scroll, open, closeTab}},
 	}}
 }
 
@@ -73,18 +80,46 @@ func (o helpOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return o, nil
 }
 
+// block renders one group: its heading, then a key and description per line.
+func (g helpGroup) block() string {
+	lines := []string{accentStyle.Render(g.name)}
+	for _, k := range g.keys {
+		lines = append(lines, fmt.Sprintf("  %-10s %s", k.Help().Key, k.Help().Desc))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// View fills a column with groups until the next would not fit the height, then starts
+// the next column.
+// shortcut: columns that are wider than the terminal are cut, not wrapped.
 func (o helpOverlay) View() tea.View {
-	var b strings.Builder
-	for i, g := range o.groups {
-		if i > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString(accentStyle.Render(g.name) + "\n")
-		for _, k := range g.keys {
-			fmt.Fprintf(&b, "  %-12s %s\n", k.Help().Key, k.Help().Desc)
+	var cols []string
+	var cur []string
+	used := 0
+	flush := func() {
+		if len(cur) > 0 {
+			cols = append(cols, strings.Join(cur, "\n\n"))
+			cur, used = nil, 0
 		}
 	}
-	return tea.NewView(strings.TrimRight(b.String(), "\n"))
+	for _, g := range o.groups {
+		blk := g.block()
+		h := lipgloss.Height(blk)
+		if len(cur) > 0 && used+1+h > o.height {
+			flush()
+		}
+		if len(cur) > 0 {
+			used++
+		}
+		cur = append(cur, blk)
+		used += h
+	}
+	flush()
+	var parts []string
+	for _, c := range cols {
+		parts = append(parts, lipgloss.NewStyle().MarginRight(3).Render(c))
+	}
+	return tea.NewView(lipgloss.JoinHorizontal(lipgloss.Top, parts...))
 }
 
 func (o helpOverlay) title() string { return "Keys" }

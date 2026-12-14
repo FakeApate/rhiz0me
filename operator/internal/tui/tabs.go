@@ -42,30 +42,57 @@ func hint(keys, desc string, ks ...string) key.Binding {
 	return key.NewBinding(key.WithKeys(ks...), key.WithHelp(keys, desc))
 }
 
+// The per-tab key sets are the one source for both the footer, which picks by state, and
+// the help overlay, which lists them all.
+var (
+	keyApply = hint("enter", "apply", "enter")
+	keyClear = hint("esc", "clear", "esc")
+)
+
+func homeListKeys(k keyMap) []key.Binding {
+	return []key.Binding{hint("enter/→", "open", "enter"), k.Filter, k.Mint, k.Download, k.Copy, k.Revoke}
+}
+
+func homeNavKeys() []key.Binding {
+	return []key.Binding{hint("←", "back", "left"), hint("[ ]", "sub-tab", "[")}
+}
+
+func homeEditKeys(k keyMap) []key.Binding {
+	return []key.Binding{k.Add, k.Edit, k.Remove, k.Undo, k.UndoAll, k.Push}
+}
+
+func eventsKeys(k keyMap) []key.Binding {
+	return []key.Binding{hint("enter", "data", "enter"), hint("o", "open node", "o"), k.Filter}
+}
+
+func buildsKeys() []key.Binding {
+	return []key.Binding{hint("enter", "open", "enter"), hint("r", "refresh", "r")}
+}
+
+func buildKeys() (scroll, open, closeTab key.Binding) {
+	return hint("ctrl+d/u", "scroll", "ctrl+d"), hint("enter", "open node", "enter"), hint("q", "close", "q")
+}
+
 func (h homeModel) footer(k keyMap) []key.Binding {
-	if h.filtering {
-		return []key.Binding{hint("enter", "apply", "enter"), hint("esc", "clear", "esc")}
+	switch {
+	case h.filtering:
+		return []key.Binding{keyApply, keyClear}
+	case h.focus == paneList:
+		return homeListKeys(k)
+	case h.detail.tab <= tabInventory:
+		return append(homeNavKeys(), homeEditKeys(k)...)
 	}
-	if h.focus == paneList {
-		return []key.Binding{hint("enter/→", "open", "enter"), k.Filter, k.Mint, k.Download, k.Copy, k.Revoke}
-	}
-	bs := []key.Binding{hint("←", "back", "left"), hint("[ ]", "sub-tab", "[")}
-	if h.detail.tab <= tabInventory {
-		bs = append(bs, k.Add, k.Edit, k.Remove, k.Undo, k.UndoAll, k.Push)
-	}
-	return bs
+	return homeNavKeys()
 }
 
 func (e eventsModel) footer(k keyMap) []key.Binding {
 	if e.filtering {
-		return []key.Binding{hint("enter", "apply", "enter"), hint("esc", "clear", "esc")}
+		return []key.Binding{keyApply, keyClear}
 	}
-	return []key.Binding{hint("enter", "data", "enter"), hint("o", "open node", "o"), k.Filter}
+	return eventsKeys(k)
 }
 
-func (buildsModel) footer(keyMap) []key.Binding {
-	return []key.Binding{hint("enter", "open", "enter"), hint("r", "refresh", "r")}
-}
+func (buildsModel) footer(keyMap) []key.Binding { return buildsKeys() }
 
 func (b *buildModel) title() string {
 	prefix := ""
@@ -85,13 +112,14 @@ func (b *buildModel) closable() bool { return !b.following }
 func (b *buildModel) typing() bool   { return false }
 
 func (b *buildModel) footer(keyMap) []key.Binding {
+	scroll, open, closeTab := buildKeys()
 	switch {
 	case b.following:
-		return []key.Binding{hint("ctrl+d/u", "scroll", "ctrl+d")}
+		return []key.Binding{scroll}
 	case b.state == "succeeded":
-		return []key.Binding{hint("enter", "open node", "enter"), hint("q", "close", "q")}
+		return []key.Binding{open, closeTab}
 	}
-	return []key.Binding{hint("q", "close", "q")}
+	return []key.Binding{closeTab}
 }
 
 func (a *app) tabs() []tabInfo {
