@@ -38,6 +38,16 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
 	case "esc":
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "left":
+		return tea.KeyPressMsg{Code: tea.KeyLeft}
+	case "right":
+		return tea.KeyPressMsg{Code: tea.KeyRight}
+	case "ctrl+c":
+		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	case "ctrl+d":
+		return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
+	case "ctrl+u":
+		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
 	case "tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "shift+tab":
@@ -117,12 +127,12 @@ func TestAppStartsWithMonitorDown(t *testing.T) {
 	if len(a.home.nodes) != 0 {
 		t.Fatalf("list not empty: %d rows", len(a.home.nodes))
 	}
-	_, cmd := send(a, press("q"))
+	_, cmd := send(a, press("ctrl+c"))
 	if cmd == nil {
-		t.Fatal("q returned no command")
+		t.Fatal("ctrl+c returned no command")
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatal("q does not quit")
+		t.Fatal("ctrl+c does not quit")
 	}
 }
 
@@ -277,9 +287,9 @@ func TestFilterNarrowsList(t *testing.T) {
 	if strings.Contains(content(a), "zzz") {
 		t.Fatal("filtered-out row still rendered")
 	}
-	// q after the filter closes quits rather than typing.
-	if _, cmd := send(a, press("q")); cmd == nil {
-		t.Fatal("q after filter should quit")
+	// ctrl+c after the filter closes quits rather than typing.
+	if _, cmd := send(a, press("ctrl+c")); cmd == nil {
+		t.Fatal("ctrl+c after filter should quit")
 	}
 	a, _ = send(a, press("esc"))
 	if got := ids(a.home.nodes); len(got) != 3 {
@@ -287,19 +297,18 @@ func TestFilterNarrowsList(t *testing.T) {
 	}
 }
 
-func TestTabsSwitch(t *testing.T) {
+func TestDetailSubTabKeys(t *testing.T) {
 	core := startCore(t, "n1")
 	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
-	want := []tab{tabInventory, tabSysinfo, tabHealth, tabEvents, tabPorts}
-	for _, w := range want {
-		a, _ = send(a, press("tab"))
+	for _, w := range []tab{tabInventory, tabSysinfo, tabHealth, tabEvents, tabPorts} {
+		a, _ = send(a, press("]"))
 		if a.home.detail.tab != w {
-			t.Fatalf("tab = %v, want %v", a.home.detail.tab, w)
+			t.Fatalf("] = %v, want %v", a.home.detail.tab, w)
 		}
 	}
-	a, _ = send(a, press("shift+tab"))
+	a, _ = send(a, press("["))
 	if a.home.detail.tab != tabEvents {
-		t.Fatalf("shift+tab = %v, want events", a.home.detail.tab)
+		t.Fatalf("[ = %v, want events", a.home.detail.tab)
 	}
 	a, _ = send(a, press("3"))
 	if a.home.detail.tab != tabSysinfo {
@@ -307,6 +316,70 @@ func TestTabsSwitch(t *testing.T) {
 	}
 	if !strings.Contains(content(a), "[Sysinfo]") {
 		t.Fatal("active tab not marked")
+	}
+	a, _ = send(a, press("tab"))
+	if a.home.detail.tab != tabSysinfo {
+		t.Fatalf("tab changed the sub-tab to %v", a.home.detail.tab)
+	}
+}
+
+func TestQDoesNotQuit(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	_, cmd := send(a, press("q"))
+	if cmd == nil {
+		return
+	}
+	out := make(chan tea.Msg, 1)
+	go func() { out <- cmd() }()
+	select {
+	case m := <-out:
+		if _, quit := m.(tea.QuitMsg); quit {
+			t.Fatal("q quit the app")
+		}
+	case <-time.After(200 * time.Millisecond): // a blocking cmd is not a quit
+	}
+}
+
+func TestQBacksOutLikeEsc(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{}, press("enter"))
+	if a.home.focus != paneDetail {
+		t.Fatal("enter should focus the detail")
+	}
+	a, _ = send(a, press("q"))
+	if a.home.focus != paneList {
+		t.Fatal("q should return focus to the list")
+	}
+}
+
+func TestArrowsMoveFocus(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	for _, k := range []string{"right", "l"} {
+		a, _ = send(a, press(k))
+		if a.home.focus != paneDetail {
+			t.Fatalf("%s did not focus the detail", k)
+		}
+		a, _ = send(a, press("left"))
+		if a.home.focus != paneList {
+			t.Fatal("left did not focus the list")
+		}
+	}
+}
+
+func TestHalfPageKeys(t *testing.T) {
+	km := tableKeys()
+	if !key.Matches(press("ctrl+d"), km.HalfPageDown) || !key.Matches(press("ctrl+u"), km.HalfPageUp) {
+		t.Fatal("ctrl+d/ctrl+u do not page")
+	}
+}
+
+func TestEmptyFleetHint(t *testing.T) {
+	core := startCore(t)
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	if !strings.Contains(content(a), "no nodes yet, press m to mint one") {
+		t.Fatalf("no empty hint:\n%s", content(a))
 	}
 }
 

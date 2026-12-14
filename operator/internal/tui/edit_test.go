@@ -250,10 +250,26 @@ func TestDiscardDialogOnLeave(t *testing.T) {
 	}
 }
 
+func TestCtrlCConfirmsStagedEdits(t *testing.T) {
+	a, _, _ := newEditApp(t, "n1")
+	a = addPort(a, "8080", "127.0.0.1:80")
+	a, cmd := send(a, press("ctrl+c"))
+	if cmd == nil {
+		t.Fatal("ctrl+c returned no command")
+	}
+	if _, quit := cmd().(tea.QuitMsg); quit {
+		t.Fatal("ctrl+c with staged edits quit without asking")
+	}
+	a = run(a, cmd)
+	if a.overlay == nil {
+		t.Fatal("ctrl+c with staged edits should ask first")
+	}
+}
+
 func TestDiscardDialogOnQuit(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
 	a = addPort(a, "8080", "127.0.0.1:3000")
-	a, cmd := send(a, press("q"))
+	a, cmd := send(a, press("ctrl+c"))
 	a = run(a, cmd)
 	if a.overlay == nil || !strings.Contains(content(a), "discard 1 unsent changes?") {
 		t.Fatalf("no discard dialog:\n%s", content(a))
@@ -263,7 +279,7 @@ func TestDiscardDialogOnQuit(t *testing.T) {
 	if a.overlay != nil || stageCount(a) != 1 {
 		t.Fatal("n should stay")
 	}
-	a, cmd = send(a, press("q"))
+	a, cmd = send(a, press("ctrl+c"))
 	a = run(a, cmd)
 	_, cmd = send(a, press("y"))
 	if cmd == nil {

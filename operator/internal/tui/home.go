@@ -213,9 +213,9 @@ func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	switch {
-	case key.Matches(msg, k.NextTab):
+	case key.Matches(msg, k.NextSub):
 		h.detail.setTab((h.detail.tab + 1) % tabCount)
-	case key.Matches(msg, k.PrevTab):
+	case key.Matches(msg, k.PrevSub):
 		h.detail.setTab((h.detail.tab + tabCount - 1) % tabCount)
 	case key.Matches(msg, k.JumpTab):
 		h.detail.setTab(tab(msg.String()[0] - '1'))
@@ -229,6 +229,9 @@ func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 			h.filter.Reset()
 			h.applyFilter()
 		}
+	case key.Matches(msg, k.FocusLeft) && h.focus == paneDetail:
+		h.setFocus(paneList)
+	case key.Matches(msg, k.FocusLeft):
 	case h.focus == paneDetail:
 		var handled bool
 		if cmd, handled = h.detail.infoKey(msg); handled {
@@ -241,7 +244,7 @@ func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 				h.detail.table, cmd = h.detail.table.Update(msg)
 			}
 		}
-	case key.Matches(msg, k.Open):
+	case key.Matches(msg, k.Open), key.Matches(msg, k.FocusRight):
 		if h.selected != "" {
 			h.setFocus(paneDetail)
 		}
@@ -325,7 +328,11 @@ func (h homeModel) listView() string {
 	if h.filtering || h.filter.Value() != "" {
 		head += "  " + h.filter.View()
 	}
-	return framePane(w, h.height, focused, head+"\n"+h.list.View())
+	body := h.list.View()
+	if len(h.snap.Nodes) == 0 {
+		body = mutedStyle.Render("no nodes yet, press m to mint one")
+	}
+	return framePane(w, h.height, focused, head+"\n"+body)
 }
 
 func (h homeModel) detailView() string {

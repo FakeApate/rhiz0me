@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/table"
 	"charm.land/bubbles/v2/viewport"
@@ -284,8 +285,8 @@ func (b *buildModel) handle(msg tea.Msg) tea.Cmd {
 	}
 }
 
-func (b *buildModel) update(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "esc" {
+func (b *buildModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
+	if key.Matches(msg, k.Back) {
 		b.stop()
 		return func() tea.Msg { return leaveBuildMsg{to: b.from} }
 	}
@@ -351,10 +352,11 @@ func (m *buildsModel) set(rows []buildRow) {
 	m.table.SetRows(tr)
 }
 
-func (m *buildsModel) update(msg tea.KeyPressMsg, mon *client.MonitorClient) tea.Cmd {
-	switch msg.String() {
-	case "esc":
+func (m *buildsModel) update(msg tea.KeyPressMsg, k keyMap, mon *client.MonitorClient) tea.Cmd {
+	if key.Matches(msg, k.Back) {
 		return func() tea.Msg { return leaveBuildMsg{to: screenHome} }
+	}
+	switch msg.String() {
 	case "r":
 		return m.load(mon)
 	case "enter":

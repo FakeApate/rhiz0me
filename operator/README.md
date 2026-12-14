@@ -6,10 +6,10 @@ terminal UI when given none (`operatorctl monitor watch` on a terminal opens it 
 which embeds its identity and the service keys; a plain `go build` carries no identity and every command fails.
 
 The TUI is a console for one estate: a node list with per-node state, and per node the Ports,
-Inventory, Sysinfo, Health and Events tabs. Keys: `enter` opens a node, `esc` goes back, `tab`, `shift+tab` and `1`-`5` switch tabs, `/`
-filters, `m` mints a node, `b` lists builds, `E` opens the event log (`o` jumps to an event's
+Inventory, Sysinfo, Health and Events tabs. Keys: `enter`, `→` and `l` open a node's detail, `esc`, `q`, `←` and `h` go back, `[`, `]` and
+`1`-`5` switch the detail's tabs, `ctrl+d` and `ctrl+u` page by half a screen, `/` filters, `m` mints a node, `b` lists builds, `E` opens the event log (`o` jumps to an event's
 node), `d` downloads the node, `c` copies its onion address, `R` revokes it, `?` lists every key,
-`q` quits. On the Ports and Inventory tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one
+`ctrl+c` quits. On the Ports and Inventory tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one
 change, `U` undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory.
 The CLI exposes the same operations for
 scripts and remote shells.

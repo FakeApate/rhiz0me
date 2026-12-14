@@ -259,7 +259,10 @@ func (a *app) openNode(m openNodeMsg) tea.Cmd {
 
 func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
-	case msg.String() == "ctrl+c":
+	case key.Matches(msg, a.keys.Quit):
+		if n := a.home.detail.stagedCount(); n > 0 && a.overlay == nil {
+			return confirm(fmt.Sprintf("discard %d unsent changes?", n), tea.Quit)
+		}
 		return tea.Quit
 	case a.overlay != nil:
 		return a.updateOverlay(msg)
@@ -267,20 +270,15 @@ func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return a.events.update(msg, a.keys)
 	case a.screen == screenHome && a.home.filtering:
 		return a.home.update(msg, a.keys)
-	case key.Matches(msg, a.keys.Quit):
-		if n := a.home.detail.stagedCount(); n > 0 {
-			return confirm(fmt.Sprintf("discard %d unsent changes?", n), tea.Quit)
-		}
-		return tea.Quit
 	case key.Matches(msg, a.keys.Help):
 		*a = a.withOverlay(helpOverlay{help: a.help, keys: a.keys})
 		return nil
 	case a.screen == screenEvents:
 		return a.events.update(msg, a.keys)
 	case a.screen == screenBuild:
-		return a.build.update(msg)
+		return a.build.update(msg, a.keys)
 	case a.screen == screenBuilds:
-		return a.builds.update(msg, a.deps.Monitor)
+		return a.builds.update(msg, a.keys, a.deps.Monitor)
 	case msg.String() == "E" && a.screen == screenHome:
 		a.screen = screenEvents
 		return nil
