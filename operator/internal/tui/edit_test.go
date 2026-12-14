@@ -407,7 +407,7 @@ func TestHelpListsScreenKeys(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
 	a, _ = send(a, press("?"))
 	c := content(a)
-	for _, w := range []string{"mint", "builds", "events", "push", "undo all"} {
+	for _, w := range []string{"mint", "builds", "events", "push", "undo all", "Global", "Dashboard", "Build"} {
 		if !strings.Contains(c, w) {
 			t.Fatalf("help lacks %q:\n%s", w, c)
 		}

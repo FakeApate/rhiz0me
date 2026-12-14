@@ -583,3 +583,24 @@ func TestEventsFilterAcceptsQ(t *testing.T) {
 		t.Fatalf("filtering=%v value=%q", a.events.filtering, a.events.filter.Value())
 	}
 }
+
+func TestFilterKeepsKeysLiteral(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{}, press("/"))
+	a = typeText(a, "q[1hE")
+	if a.home.filter.Value() != "q[1hE" || a.active != tabDashboard || a.home.detail.tab != tabPorts {
+		t.Fatalf("filter %q, active %d, sub-tab %v", a.home.filter.Value(), a.active, a.home.detail.tab)
+	}
+}
+
+func TestFooterShowsTabKeys(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 160, Height: 30}, updateMsg{})
+	if c := plain(a); !strings.Contains(c, "/ filter") || strings.Contains(c, "r refresh") {
+		t.Fatalf("dashboard footer:\n%s", c)
+	}
+	a.active = tabBuildsList // "b" needs a Monitor
+	if c := plain(a); !strings.Contains(c, "r refresh") || strings.Contains(c, "R revoke") {
+		t.Fatalf("builds footer:\n%s", c)
+	}
+}

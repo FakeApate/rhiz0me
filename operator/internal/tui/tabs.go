@@ -12,8 +12,8 @@ import (
 type tabInfo interface {
 	title() string
 	closable() bool
-	footer() []key.Binding // the tab's own keys for the footer
-	typing() bool          // a text input has the keys
+	footer(k keyMap) []key.Binding // the tab's own keys for the footer
+	typing() bool                  // a text input has the keys
 }
 
 // The fixed tabs come first; build tabs follow from firstBuildTab in opening order.
@@ -27,18 +27,45 @@ const (
 // tabBarHeight is the titles line and its bottom border.
 const tabBarHeight = 2
 
-func (homeModel) title() string           { return "Dashboard" }
-func (homeModel) closable() bool          { return false }
-func (homeModel) footer() []key.Binding   { return nil }
-func (homeModel) typing() bool            { return false }
-func (eventsModel) title() string         { return "Events" }
-func (eventsModel) closable() bool        { return false }
-func (eventsModel) footer() []key.Binding { return nil }
-func (eventsModel) typing() bool          { return false }
-func (buildsModel) title() string         { return "Builds" }
-func (buildsModel) closable() bool        { return false }
-func (buildsModel) footer() []key.Binding { return nil }
-func (buildsModel) typing() bool          { return false }
+func (homeModel) title() string    { return "Dashboard" }
+func (homeModel) closable() bool   { return false }
+func (h homeModel) typing() bool   { return h.filtering }
+func (eventsModel) title() string  { return "Events" }
+func (eventsModel) closable() bool { return false }
+func (e eventsModel) typing() bool { return e.filtering }
+func (buildsModel) title() string  { return "Builds" }
+func (buildsModel) closable() bool { return false }
+func (buildsModel) typing() bool   { return false }
+
+// hint is a footer binding with its own help text.
+func hint(keys, desc string, ks ...string) key.Binding {
+	return key.NewBinding(key.WithKeys(ks...), key.WithHelp(keys, desc))
+}
+
+func (h homeModel) footer(k keyMap) []key.Binding {
+	if h.filtering {
+		return []key.Binding{hint("enter", "apply", "enter"), hint("esc", "clear", "esc")}
+	}
+	if h.focus == paneList {
+		return []key.Binding{hint("enter/→", "open", "enter"), k.Filter, k.Mint, k.Download, k.Copy, k.Revoke}
+	}
+	bs := []key.Binding{hint("←", "back", "left"), hint("[ ]", "sub-tab", "[")}
+	if h.detail.tab <= tabInventory {
+		bs = append(bs, k.Add, k.Edit, k.Remove, k.Undo, k.UndoAll, k.Push)
+	}
+	return bs
+}
+
+func (e eventsModel) footer(k keyMap) []key.Binding {
+	if e.filtering {
+		return []key.Binding{hint("enter", "apply", "enter"), hint("esc", "clear", "esc")}
+	}
+	return []key.Binding{hint("enter", "data", "enter"), hint("o", "open node", "o"), k.Filter}
+}
+
+func (buildsModel) footer(keyMap) []key.Binding {
+	return []key.Binding{hint("enter", "open", "enter"), hint("r", "refresh", "r")}
+}
 
 func (b *buildModel) title() string {
 	prefix := ""
@@ -54,9 +81,18 @@ func (b *buildModel) title() string {
 }
 
 // closable is true once no watch is live, so a broken watch never pins the tab.
-func (b *buildModel) closable() bool        { return !b.following }
-func (b *buildModel) footer() []key.Binding { return nil }
-func (b *buildModel) typing() bool          { return false }
+func (b *buildModel) closable() bool { return !b.following }
+func (b *buildModel) typing() bool   { return false }
+
+func (b *buildModel) footer(keyMap) []key.Binding {
+	switch {
+	case b.following:
+		return []key.Binding{hint("ctrl+d/u", "scroll", "ctrl+d")}
+	case b.state == "succeeded":
+		return []key.Binding{hint("enter", "open node", "enter"), hint("q", "close", "q")}
+	}
+	return []key.Binding{hint("q", "close", "q")}
+}
 
 func (a *app) tabs() []tabInfo {
 	t := []tabInfo{a.home, a.events, a.builds}

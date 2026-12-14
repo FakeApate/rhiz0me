@@ -10,7 +10,6 @@ import (
 	"slices"
 	"time"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
@@ -60,7 +59,6 @@ type app struct {
 	overlay   overlay
 	snap      console.Snapshot
 	keys      keyMap
-	help      help.Model
 	width     int
 	height    int
 	flashText string
@@ -69,7 +67,7 @@ type app struct {
 }
 
 func newApp(d Deps) app {
-	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), builds: newBuilds(), fetching: map[string]bool{}, keys: newKeyMap(), help: help.New()}
+	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), builds: newBuilds(), fetching: map[string]bool{}, keys: newKeyMap()}
 	a.home.detail.hostFn = d.Core.HostSourcesFor
 	a.home.setSnapshot(a.snap)
 	a.events.setEvents(a.snap.Events)
@@ -103,7 +101,6 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
-		a.help.SetWidth(msg.Width)
 		h := a.bodyHeight()
 		a.home.resize(msg.Width, h)
 		a.events.resize(msg.Width, h)
@@ -257,12 +254,13 @@ func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 		return tea.Quit
 	case a.overlay != nil:
 		return a.updateOverlay(msg)
-	case a.active == tabEventsLog && a.events.filtering:
-		return a.events.update(msg, a.keys)
-	case a.active == tabDashboard && a.home.filtering:
+	case a.tabs()[a.active].typing():
+		if a.active == tabEventsLog {
+			return a.events.update(msg, a.keys)
+		}
 		return a.home.update(msg, a.keys)
 	case key.Matches(msg, a.keys.Help):
-		*a = a.withOverlay(helpOverlay{help: a.help, keys: a.keys})
+		*a = a.withOverlay(newHelpOverlay(a.keys))
 		return nil
 	case key.Matches(msg, a.keys.CloseTab):
 		return a.closeTab(a.active)

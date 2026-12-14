@@ -118,14 +118,14 @@ func TestDownloadMismatchShowsCheck(t *testing.T) {
 
 func TestDownloadHiddenForRevoked(t *testing.T) {
 	a := newActionApp(t, "x", artifactFake(nil, nil))
-	if h := a.help.FullHelpView(a.keys.FullHelp()); !strings.Contains(h, "download") {
+	if h := footerLine(a.tabs()[a.active].footer(a.keys)); !strings.Contains(h, "download") {
 		t.Fatalf("download missing on an active node:\n%s", h)
 	}
 	a, _ = send(a, press("down"), press("d"))
 	if a.home.selected != "zz-revoked" || a.overlay != nil {
 		t.Fatalf("selected %q, overlay %v", a.home.selected, a.overlay)
 	}
-	h := a.help.FullHelpView(a.keys.FullHelp())
+	h := footerLine(a.tabs()[a.active].footer(a.keys))
 	if strings.Contains(h, "download") || strings.Contains(h, "revoke") {
 		t.Fatalf("help offers download or revoke on a revoked node:\n%s", h)
 	}

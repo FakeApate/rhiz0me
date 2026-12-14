@@ -6,8 +6,7 @@ import (
 	"charm.land/bubbles/v2/viewport"
 )
 
-// keyMap holds the app-wide bindings. It implements help.KeyMap for the status bar
-// and the keys overlay; screens add their own bindings next to these.
+// keyMap holds the app-wide bindings; the footer and the keys overlay group them.
 type keyMap struct {
 	Open                   key.Binding
 	Back                   key.Binding
@@ -55,23 +54,6 @@ func newKeyMap() keyMap {
 		JumpTab:    key.NewBinding(key.WithKeys("1", "2", "3", "4", "5"), key.WithHelp("1-5", "jump to tab")),
 		Help:       key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "help")),
 		Quit:       key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "quit")),
-	}
-}
-
-func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Mint, k.Builds, k.Events, k.Filter, k.Help, k.Quit}
-}
-
-func (k keyMap) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{k.Open, k.Back, k.Filter},
-		{k.NextTab, k.PrevTab, k.CloseTab},
-		{k.PrevSub, k.NextSub, k.JumpTab, k.FocusLeft, k.FocusRight},
-		{k.Mint, k.Builds, k.Events},
-		{k.Download, k.Copy, k.Revoke},
-		{k.Add, k.Edit, k.Remove, k.Undo, k.UndoAll, k.Push},
-		{k.Fetch, k.OpenNode},
-		{k.Help, k.Quit},
 	}
 }
 

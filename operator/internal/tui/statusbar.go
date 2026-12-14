@@ -4,6 +4,9 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
+	"charm.land/lipgloss/v2"
+
 	"github.com/fakeapate/rhiz0me/operator/console"
 )
 
@@ -29,7 +32,20 @@ func statusText(snap console.Snapshot, now time.Time) string {
 	return strings.Join(parts, "  ")
 }
 
-// statusBar is the bottom line: the flash message, the connection status, the short help.
+// footerLine renders key and description pairs, then the always-present tab and help keys.
+func footerLine(bs []key.Binding) string {
+	var parts []string
+	for _, b := range bs {
+		if b.Enabled() {
+			parts = append(parts, accentStyle.Render(b.Help().Key)+" "+b.Help().Desc)
+		}
+	}
+	parts = append(parts, accentStyle.Render("tab")+" tabs", accentStyle.Render("?")+" help")
+	return strings.Join(parts, "  ")
+}
+
+// statusBar is the bottom line: the flash message, the connection status, the active
+// tab's keys. It is cut to the terminal width.
 func (a app) statusBar() string {
 	var parts []string
 	if a.flashText != "" {
@@ -42,6 +58,6 @@ func (a app) statusBar() string {
 	if s := statusText(a.snap, time.Now()); s != "" {
 		parts = append(parts, s)
 	}
-	parts = append(parts, a.help.View(a.keys))
-	return " " + strings.Join(parts, "    ")
+	parts = append(parts, footerLine(a.tabs()[a.active].footer(a.keys)))
+	return lipgloss.NewStyle().MaxWidth(max(a.width, 1)).Render(" " + strings.Join(parts, "    "))
 }
