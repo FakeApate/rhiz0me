@@ -12,8 +12,9 @@ Builds, and one tab per opened build, which keeps following its log while hidden
 `b` jump to the Events and Builds tabs from anywhere (`b` reloads the list), `m` mints a node from
 anywhere and opens its build tab. `enter`, `→` and `l` open a node's detail, `esc`, `q`, `←` and
 `h` go back (on a build tab `esc` and `q` close it), `[`, `]` and `1`-`5` switch the detail's
-sub-tabs, `ctrl+d` and `ctrl+u` page by half a screen, `/` filters, `o` on Events jumps to an
-event's node, `enter` on a succeeded build tab opens its node. On the Dashboard `d` downloads the
+sub-tabs, `ctrl+d` and `ctrl+u` page by half a screen, `ctrl+f` and `ctrl+b` by a whole one,
+`shift+←` and `shift+→` scroll a pane sideways, `/` filters, `r` on Builds reloads the list,
+`o` on Events jumps to an event's node, `enter` on a succeeded build tab opens its node. On the Dashboard `d` downloads the
 node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits. On the
 Ports and Inventory sub-tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one change, `U`
 undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory.
