@@ -122,6 +122,11 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = msg.onYes
 	case openFormMsg:
 		a = a.withOverlay(msg.form)
+	case selectRowMsg:
+		a.home.detail.stage = nil
+		cmd = a.selectRow(msg.row)
+	case tea.MouseMsg:
+		cmd = a.handleMouse(msg)
 	case replayKeyMsg:
 		a.home.detail.stage = nil
 		cmd = a.handleKey(msg.key)
@@ -367,5 +372,6 @@ func (a app) View() tea.View {
 	// Cut to the terminal so a tiny window never wraps or scrolls.
 	v := tea.NewView(lipgloss.NewStyle().MaxWidth(max(a.width, 1)).MaxHeight(max(a.height, 1)).Render(s))
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }

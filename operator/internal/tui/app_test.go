@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"connectrpc.com/connect"
 
 	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
@@ -602,5 +604,140 @@ func TestFooterShowsTabKeys(t *testing.T) {
 	a.active = tabBuildsList // "b" needs a Monitor
 	if c := plain(a); !strings.Contains(c, "r refresh") || strings.Contains(c, "R revoke") {
 		t.Fatalf("builds footer:\n%s", c)
+	}
+}
+
+// lineOf is the screen line holding s, so the tests follow the real layout.
+func lineOf(t *testing.T, a app, s string) int {
+	t.Helper()
+	for i, l := range strings.Split(plain(a), "\n") {
+		if strings.Contains(l, s) {
+			return i
+		}
+	}
+	t.Fatalf("%q not on screen:\n%s", s, plain(a))
+	return 0
+}
+
+func mouseApp(t *testing.T, w, h int, ids ...string) app {
+	t.Helper()
+	a, _ := send(newApp(Deps{Core: startCore(t, ids...)}), tea.WindowSizeMsg{Width: w, Height: h}, updateMsg{})
+	return a
+}
+
+func click(a app, x, y int, b tea.MouseButton) app {
+	a, _ = send(a, tea.MouseClickMsg{X: x, Y: y, Button: b})
+	return a
+}
+
+func TestClickSelectsRow(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1", "n2", "n3")
+	a = click(a, 5, lineOf(t, a, "n3"), tea.MouseLeft)
+	if a.home.list.Cursor() != 2 || a.home.selected != "n3" {
+		t.Fatalf("cursor %d, selected %q", a.home.list.Cursor(), a.home.selected)
+	}
+}
+
+func TestClickDetailRowFocusesDetail(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	a = click(a, 60, 10, tea.MouseLeft)
+	if a.home.focus != paneDetail {
+		t.Fatal("a click in the detail should focus it")
+	}
+	a = click(a, 5, lineOf(t, a, "active"), tea.MouseLeft)
+	if a.home.focus != paneList {
+		t.Fatal("a click on a list row should focus the list")
+	}
+}
+
+func TestClickTabSwitches(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	x := lipgloss.Width("Dashboard") + 4 + 1 // inside "Events"
+	a = click(a, x, 0, tea.MouseLeft)
+	if a.active != tabEventsLog {
+		t.Fatalf("active %d", a.active)
+	}
+	a = click(a, 1, 1, tea.MouseLeft) // the rule line still counts as the bar
+	if a.active != tabDashboard {
+		t.Fatalf("active %d", a.active)
+	}
+}
+
+func TestMiddleClickClosesFinishedTab(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	a, _ = send(a, openBuildMsg{jobID: "j1", nodeID: "n1", state: "succeeded"})
+	x := 0
+	for _, ti := range a.tabs()[:firstBuildTab] {
+		x += lipgloss.Width(ti.title()) + 4
+	}
+	a.buildTabs[0].following = true
+	a = click(a, x+2, 0, tea.MouseMiddle)
+	if len(a.buildTabs) != 1 {
+		t.Fatal("a running build tab should refuse to close")
+	}
+	a.buildTabs[0].stop()
+	a = click(a, x+2, 0, tea.MouseMiddle)
+	if len(a.buildTabs) != 0 {
+		t.Fatalf("%d build tabs", len(a.buildTabs))
+	}
+}
+
+func TestWheelScrollsListPane(t *testing.T) {
+	ids := make([]string, 40)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("node-%02d", i)
+	}
+	a := mouseApp(t, 120, 20, ids...)
+	a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelDown})
+	if a.home.list.Cursor() != 3 {
+		t.Fatalf("cursor %d", a.home.list.Cursor())
+	}
+	a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelUp})
+	if a.home.list.Cursor() != 0 {
+		t.Fatalf("cursor %d", a.home.list.Cursor())
+	}
+}
+
+func TestClickAfterScrollUsesOffset(t *testing.T) {
+	ids := make([]string, 40)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("node-%02d", i)
+	}
+	a := mouseApp(t, 120, 20, ids...)
+	a, _ = send(a, press("G"))
+	a = click(a, 5, lineOf(t, a, "node-30"), tea.MouseLeft)
+	if a.home.selected != "node-30" {
+		t.Fatalf("selected %q", a.home.selected)
+	}
+}
+
+func TestClickEventsRow(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	a, _ = send(a, press("E"))
+	a.events.setEvents([]console.EventView{{ID: 1, Type: "alpha"}, {ID: 2, Type: "bravo"}, {ID: 3, Type: "charlie"}})
+	a = click(a, 5, lineOf(t, a, "alpha"), tea.MouseLeft)
+	if a.events.table.Cursor() != 2 { // newest first
+		t.Fatalf("cursor %d", a.events.table.Cursor())
+	}
+}
+
+func TestClickUnderOverlayIgnored(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1", "n2", "n3")
+	a, _ = send(a, press("?"))
+	a = click(a, 5, 6, tea.MouseLeft)
+	a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelDown})
+	if a.overlay == nil || a.home.list.Cursor() != 0 {
+		t.Fatalf("overlay %v, cursor %d", a.overlay, a.home.list.Cursor())
+	}
+}
+
+func TestMouseOnStagedEditsAsks(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1", "n2")
+	a.home.detail.stage = newStaged(*a.home.node())
+	_ = a.home.detail.stage.addInventory("/etc/x")
+	a, cmd := send(a, tea.MouseClickMsg{X: 5, Y: lineOf(t, a, "n2"), Button: tea.MouseLeft})
+	a, _ = send(a, cmd())
+	if _, ok := a.overlay.(confirmDialog); !ok || a.home.selected != "n1" {
+		t.Fatalf("overlay %v, selected %q", a.overlay, a.home.selected)
 	}
 }

@@ -17,7 +17,8 @@ event's node, `enter` on a succeeded build tab opens its node. On the Dashboard 
 node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits. On the
 Ports and Inventory sub-tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one change, `U`
 undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory.
-The CLI exposes the same operations for
+The mouse works too: click a tab to focus it (middle click closes a build tab), click a row to
+select it, and scroll the wheel over a pane. The CLI exposes the same operations for
 scripts and remote shells.
 
 ## Configuration
