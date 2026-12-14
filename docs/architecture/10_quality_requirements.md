@@ -1,6 +1,6 @@
 # Quality Requirements
 
-**Status:** stale
+**Status:** authoritative
 
 ## Quality Requirements Overview
 
@@ -26,6 +26,7 @@ flowchart TD
   C --> C2["Credential confinement"]
   I --> I1["Tamper rejection"]
   I --> I2["Hash-anchored binary"]
+  I --> I3["Revoked node not served"]
   R --> R1["Factory or Tor outage tolerated"]
   R --> R2["Fail closed on contract skew"]
   R --> R3["Durable build history"]
@@ -38,11 +39,12 @@ flowchart TD
 
 | # | Quality | Stimulus | Expected response |
 |---|---------|----------|-------------------|
-| C1 | Confidentiality | A party knows a `Node`'s `.onion` address but not its client-auth credential and tries to connect. | Tor client authorization refuses the rendezvous; the control plane never answers. |
+| C1 | Confidentiality | A party knows a `Node`'s `.onion` address but not its client-auth credential and tries to connect. | The node's descriptor is encrypted to its one client-auth key, so the party cannot learn the introduction points; no rendezvous happens and the control plane never answers. |
 | C2 | Confidentiality | The `Monitor` is compromised. | It holds no Tor client-auth credential and no signing key. A compromised `Factory` cannot read a deposited Tor credential back (write-only deposit). |
 | C3 | Confidentiality | A service is proxied through a node to an upstream on the node's host. | The onion client-auth boundary stays at the node; the upstream sees the node's connection, not the onion address or the operator. |
 | I1 | Integrity | A `Node`'s on-host manifest or binary no longer matches its `Trust DB` anchor. | The `Factory` omits the node from the seam (a single-node `GetNode` fails with `FailedPrecondition`); the tampered node never reaches the `Monitor`. |
 | I2 | Integrity | The Trust DB certifies a manifest whose binary digest does not match the artifact. | The Factory rejects the artifact on download; the Monitor never mirrors a certified node whose bytes disagree. |
+| I3 | Integrity | The operator requests the artifact of a revoked node. | `DownloadArtifact` fails with `FailedPrecondition`; the offline `nodes download` checks the revoked status and both digests before writing the binary. |
 | R1 | Resilience | The `Factory` or the Tor network is unreachable. | The `Monitor` keeps serving its cached roster, watching known nodes, and serving the mirrored build history; only new-node discovery and new builds pause. |
 | R2 | Resilience | The `Factory` advertises a contract major the `Monitor` does not understand. | The `Monitor` rejects the record rather than misinterpret it (fail closed); the shared major lives in one place, `services/contract`. |
 | R3 | Resilience | The `Factory` restarts while the operator is reading build history. | Summaries mirrored up to the last sync survive in the `config` DB and keep serving; in-flight and post-sync jobs are absent until re-minted. |

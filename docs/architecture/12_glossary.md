@@ -1,10 +1,10 @@
 # Glossary
 
-**Status:** stale
+**Status:** authoritative
 
 | Term | Definition |
 |------|------------|
-| `Rhiz0me` | Decentralized [removed] server. Mints, certifies, and monitors hardened agents (`Node`s) that run as Tor v3 onion services, driven by one `Operator`. |
+| `Rhiz0me` | The system. Mints, certifies, and monitors hardened agents (`Node`s) that run as Tor v3 onion services, driven by one `Operator`. |
 | `Estate` | The set of nodes one operator owns and drives. The collective noun for the managed units; replaces "fleet" throughout the code and docs. |
 | `Node` | A hardened agent on a remote host, compiled with a pre-minted identity and run as a Tor v3 onion service. The unit the system mints and monitors. External to the trusted host. |
 | `Operator` | The human who drives the system through the `Operator Interface`. |
