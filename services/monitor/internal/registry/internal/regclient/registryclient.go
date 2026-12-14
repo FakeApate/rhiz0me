@@ -30,14 +30,14 @@ type client struct {
 	rpc factoryv1connect.FactoryServiceClient
 }
 
-// NewClient builds a client for the registry at base. No client-wide timeout:
+// NewClient builds a client for the registry at base over hc (pinned mTLS in production). No client-wide timeout:
 // a mint runs a full release build (minutes); callers bound each request with a
 // context deadline instead.
-func NewClient(base string) *client {
+func NewClient(base string, hc *http.Client) *client {
 	// Raise the per-message read limit to 64 MiB so a MintManifest response (which carries the
 	// artifact, capped at the Factory's transfer limit) is never truncated. connect-go does not
 	// limit reads by default; set it explicitly as defence against a pathological response.
-	return &client{rpc: factoryv1connect.NewFactoryServiceClient(http.DefaultClient, base,
+	return &client{rpc: factoryv1connect.NewFactoryServiceClient(hc, base,
 		connect.WithReadMaxBytes(64<<20),
 	)}
 }
