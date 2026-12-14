@@ -18,6 +18,7 @@ WORKDIR /src
 # for `go mod download` (and gen/ source for the build). Copy the go.mod/go.sum first so
 # the dependency-download layer stays cached across source-only changes.
 COPY gen/go.mod gen/go.sum ./gen/
+COPY mtls/go.mod mtls/go.sum* ./mtls/
 COPY services/go.mod services/go.sum ./services/
 RUN cd services && go mod download
 COPY gen/ ./gen/
@@ -62,6 +63,15 @@ COPY --from=factory /out/registry /usr/local/bin/registry
 # so copying node/ brings it (and credgen) along. Warm the
 # node's crates.io deps into the cargo cache so the mint-time build is offline.
 COPY node/ /src/node/
+# The operator is compiled at mint time with the minted identity overlaid. The module and its
+# gen/mtls dependencies are copied and downloaded here so the mint-time build is offline. The
+# Go toolchain comes from the golang image; GOCACHE is per mint, so no cache is baked in.
+COPY --from=golang:1.26-bookworm /usr/local/go /usr/local/go
+ENV PATH=/usr/local/go/bin:$PATH GOTOOLCHAIN=local GOPATH=/go
+COPY gen/ /src/gen/
+COPY mtls/ /src/mtls/
+COPY operator/ /src/operator/
+RUN cd /src/operator && go mod download && chmod -R a+rX /go
 WORKDIR /src
 # The node crate's cargo target dir is written at mint time, so the build user must
 # own /src (the registry runs as `app` and creates per-node build folders).
@@ -75,6 +85,7 @@ EXPOSE 8080
 # The registry drives builds in-process, so it only needs credgen + the node Cargo.toml.
 ENV RHIZ0ME_CREDGEN=/usr/local/bin/credgen
 ENV RHIZ0ME_CARGO=/src/node/Cargo.toml
+ENV RHIZ0ME_OPERATOR_SRC=/src/operator
 # The registry defaults to loopback; the container must listen on the seam network.
 ENV RHIZ0ME_ADDR=0.0.0.0:8080
 
