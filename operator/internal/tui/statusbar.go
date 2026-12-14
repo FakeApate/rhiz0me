@@ -44,7 +44,8 @@ func footerLine(bs []key.Binding) string {
 }
 
 // statusBar is the bottom line: the flash message, the connection status, the active
-// tab's keys. It is cut to the terminal width.
+// tab's keys. The first two are cut to leave the keys room, down to a third of the width,
+// and the line is cut to the terminal width.
 func (a app) statusBar() string {
 	var parts []string
 	if a.flashText != "" {
@@ -57,6 +58,11 @@ func (a app) statusBar() string {
 	if s := statusText(a.snap, time.Now()); s != "" {
 		parts = append(parts, s)
 	}
-	parts = append(parts, footerLine(a.tabs()[a.active].footer(a.keys)))
-	return lipgloss.NewStyle().MaxWidth(max(a.width, 1)).Render(" " + strings.Join(parts, "    "))
+	keys := footerLine(a.tabs()[a.active].footer(a.keys))
+	line := keys
+	if len(parts) > 0 {
+		room := max(a.width-lipgloss.Width(keys)-5, a.width/3) // 5: the leading space and the gap
+		line = lipgloss.NewStyle().MaxWidth(max(room, 1)).Render(strings.Join(parts, "    ")) + "    " + keys
+	}
+	return lipgloss.NewStyle().MaxWidth(max(a.width, 1)).Render(" " + line)
 }

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"charm.land/bubbles/v2/table"
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -43,16 +44,17 @@ func (a *app) click(x, y int, btn tea.MouseButton) tea.Cmd {
 	barH, listW, wide := a.layout()
 	if y < barH {
 		left := 0
-		for i, t := range a.tabs() {
-			left += lipgloss.Width(t.title()) + 4
+		for _, c := range a.tabCells() {
+			left += c.w
 			if x >= left {
 				continue
 			}
-			switch btn {
-			case tea.MouseLeft:
-				a.active = i
-			case tea.MouseMiddle:
-				return a.closeTab(i)
+			switch {
+			case c.i < 0: // the skipped-tabs marker
+			case btn == tea.MouseLeft:
+				a.active = c.i
+			case btn == tea.MouseMiddle:
+				return a.closeTab(c.i)
 			}
 			return nil
 		}
@@ -93,23 +95,37 @@ func (a *app) wheel(x, y, d int) tea.Cmd {
 	if y < barH {
 		return nil
 	}
+	e, dt := &a.events, &a.home.detail
 	switch {
+	case a.active == tabEventsLog && e.paneOpen && y >= barH+3+lipgloss.Height(e.table.View()):
+		scroll(&e.pane, d) // border, title line, table and the pane's title line above it
 	case a.active == tabEventsLog:
-		if len(a.events.table.Rows()) > 0 { // an empty table would park the cursor at -1
-			a.events.table.MoveDown(d) // a negative d moves up
+		if len(e.table.Rows()) > 0 { // an empty table would park the cursor at -1
+			e.table.MoveDown(d) // a negative d moves up
 		}
 	case a.active == tabBuildsList:
 		if len(a.builds.table.Rows()) > 0 {
 			a.builds.table.MoveDown(d)
 		}
 	case a.active >= firstBuildTab:
-		a.buildTabs[a.active-firstBuildTab].vp.ScrollDown(d)
+		scroll(&a.buildTabs[a.active-firstBuildTab].vp, d)
 	case a.active == tabDashboard && a.home.inList(x, listW, wide):
 		return a.selectRow(a.home.list.Cursor() + d)
-	case a.active == tabDashboard && len(a.home.detail.table.Rows()) > 0:
-		a.home.detail.table.MoveDown(d)
+	case a.active == tabDashboard && dt.paneOpen && y >= barH+dt.paneTop():
+		scroll(&dt.pane, d)
+	case a.active == tabDashboard && len(dt.table.Rows()) > 0:
+		dt.table.MoveDown(d)
 	}
 	return nil
+}
+
+// scroll moves vp by d lines; ScrollDown ignores a negative d at the bottom.
+func scroll(vp *viewport.Model, d int) {
+	if d < 0 {
+		vp.ScrollUp(-d)
+	} else {
+		vp.ScrollDown(d)
+	}
 }
 
 // selectRow moves the list cursor to row. Leaving a node with staged edits asks first.
@@ -142,6 +158,16 @@ func (h homeModel) inList(x, listW int, wide bool) bool {
 func (d detailModel) tableTop() int {
 	top := 3
 	if d.tab <= tabInventory && d.node != nil && d.node.ConfigError != "" {
+		top++
+	}
+	return top
+}
+
+// paneTop is the open sub-pane's first line below the tab bar: the table, the key hint
+// on Ports and Inventory, and the pane's title line sit above it.
+func (d detailModel) paneTop() int {
+	top := d.tableTop() + lipgloss.Height(d.table.View()) + 1
+	if d.tab <= tabInventory {
 		top++
 	}
 	return top

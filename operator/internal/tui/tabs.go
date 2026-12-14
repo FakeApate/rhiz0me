@@ -6,6 +6,7 @@ import (
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // tabInfo is what the tab bar and the footer need from a workspace tab.
@@ -113,13 +114,14 @@ func (b *buildModel) typing() bool   { return false }
 
 func (b *buildModel) footer(keyMap) []key.Binding {
 	scroll, open, closeTab := buildKeys()
-	switch {
-	case b.following:
-		return []key.Binding{scroll}
-	case b.state == "succeeded":
-		return []key.Binding{open, closeTab}
+	bs := []key.Binding{closeTab}
+	if b.following {
+		bs = []key.Binding{scroll}
 	}
-	return []key.Binding{closeTab}
+	if b.state == "succeeded" { // enter opens the node whether or not the log is followed
+		bs = append([]key.Binding{open}, bs...)
+	}
+	return bs
 }
 
 func (a *app) tabs() []tabInfo {
@@ -184,15 +186,49 @@ func (a *app) cycleTab(d int) {
 	a.active = (a.active + d + n) % n
 }
 
+// skippedMark stands in the tab bar for the build tabs left out to fit the active one.
+const skippedMark = "‹"
+
+// tabCell is one stretch of the tab bar, w columns wide: tab i, or skippedMark when i is -1.
+type tabCell struct{ i, w int }
+
+// tabCells lays out the tab bar. When the tabs up to the active one are wider than the
+// terminal, it leaves out leading build tabs, never the fixed ones, behind skippedMark.
+func (a *app) tabCells() []tabCell {
+	ts := a.tabs()
+	cells := make([]tabCell, len(ts))
+	used := 0
+	for i, t := range ts {
+		cells[i] = tabCell{i, lipgloss.Width(t.title()) + 4}
+		if i <= a.active {
+			used += cells[i].w
+		}
+	}
+	markW := lipgloss.Width(skippedMark) + 2
+	skip := 0
+	for firstBuildTab+skip < a.active && used+min(skip, 1)*markW > a.width {
+		used -= cells[firstBuildTab+skip].w
+		skip++
+	}
+	if skip == 0 {
+		return cells
+	}
+	return slices.Concat(cells[:firstBuildTab], []tabCell{{-1, markW}}, cells[firstBuildTab+skip:])
+}
+
 // tabBar renders the titles on one line over a muted rule.
 func (a *app) tabBar() string {
+	ts := a.tabs()
 	var b strings.Builder
-	for i, t := range a.tabs() {
-		s := mutedStyle
-		if i == a.active {
-			s = accentStyle.Underline(true)
+	for _, c := range a.tabCells() {
+		switch {
+		case c.i < 0:
+			b.WriteString(faintStyle.Padding(0, 1).Render(skippedMark))
+		case c.i == a.active:
+			b.WriteString(focusStyle.Padding(0, 2).Render(ts[c.i].title()))
+		default:
+			b.WriteString(faintStyle.Padding(0, 2).Render(ts[c.i].title()))
 		}
-		b.WriteString(s.Padding(0, 2).Render(t.title()))
 	}
-	return b.String() + "\n" + mutedStyle.Render(strings.Repeat("─", max(a.width, 1)))
+	return b.String() + "\n" + faintStyle.Render(strings.Repeat("─", max(a.width, 1)))
 }

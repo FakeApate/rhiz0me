@@ -75,7 +75,7 @@ func TestEventsOpenMissingNode(t *testing.T) {
 	a, _ = send(a, press("esc"), press("E")) // newest first: the ghost event is on top
 	a, cmd := send(a, press("o"))
 	a, _ = send(a, cmd())
-	if a.active != tabEventsLog || !strings.Contains(a.flashText, "node ghost no longer in the fleet") {
+	if a.active != tabEventsLog || !strings.Contains(a.flashText, "node ghost is not in the fleet") {
 		t.Fatalf("active %d, flash %q", a.active, a.flashText)
 	}
 }

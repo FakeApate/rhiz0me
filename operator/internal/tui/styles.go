@@ -11,12 +11,12 @@ var (
 	okStyle     = lipgloss.NewStyle().Foreground(lipgloss.Green)
 	warnStyle   = lipgloss.NewStyle().Foreground(lipgloss.Yellow)
 	accentStyle = lipgloss.NewStyle().Foreground(lipgloss.Blue).Bold(true)
-	mutedStyle  = lipgloss.NewStyle().Foreground(lipgloss.BrightBlack)
-	faintStyle  = lipgloss.NewStyle().Faint(true)
+	faintStyle  = lipgloss.NewStyle().Faint(true) // muted text: BrightBlack is the background in some themes
+	focusStyle  = accentStyle.Underline(true)     // the focused pane's title, distinct without colour too
 	titleStyle  = lipgloss.NewStyle().Bold(true)
 )
 
-// paneBorder is the pane frame: accent when the pane has the keys, muted otherwise.
+// paneBorder is the pane frame: accent when the pane has the keys, BrightBlack otherwise.
 func paneBorder(focused bool) lipgloss.Style {
 	c := lipgloss.BrightBlack
 	if focused {

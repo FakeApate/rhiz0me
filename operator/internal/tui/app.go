@@ -234,7 +234,7 @@ func (a *app) autoFetch() tea.Cmd {
 // staged edits.
 func (a *app) openNode(m openNodeMsg) tea.Cmd {
 	if !slices.ContainsFunc(a.snap.Nodes, func(n console.NodeView) bool { return n.ID == m.id }) {
-		return a.flash("node "+m.id+" no longer in the fleet", true)
+		return a.flash("node "+m.id+" is not in the fleet", true)
 	}
 	if n := a.home.detail.stagedCount(); n > 0 && !m.force && m.id != a.home.selected {
 		return confirm(fmt.Sprintf("discard %d unsent changes?", n), func() tea.Msg { return openNodeMsg{id: m.id, force: true} })

@@ -61,9 +61,11 @@ type helpOverlay struct {
 // newHelpOverlay builds the groups from the tabs' own key sets for a terminal h rows tall.
 func newHelpOverlay(k keyMap, h int) helpOverlay {
 	scroll, open, closeTab := buildKeys()
-	dash := slices.Concat(homeListKeys(k), homeNavKeys(), []key.Binding{k.JumpTab}, homeEditKeys(k), []key.Binding{k.Fetch})
+	nav := []key.Binding{k.JumpTab, hint("h/l ←/→", "focus", "h"), hint("shift+←/→", "scroll", "shift+left"),
+		hint("ctrl+f/b", "page", "ctrl+f"), hint("g/G", "top/bottom", "g")}
+	dash := slices.Concat(homeListKeys(k), homeNavKeys(), nav, homeEditKeys(k), []key.Binding{k.Fetch})
 	return helpOverlay{height: h - 6, groups: []helpGroup{
-		{"Global", []key.Binding{k.NextTab, k.PrevTab, k.CloseTab, k.Builds, k.Events, k.Help, k.Quit}},
+		{"Global", []key.Binding{k.NextTab, k.PrevTab, k.CloseTab, k.Builds, k.Events, k.Mint, k.Back, k.Help, k.Quit}},
 		{"Dashboard", dash},
 		{"Events", eventsKeys(k)},
 		{"Builds", buildsKeys()},
@@ -84,42 +86,47 @@ func (o helpOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (g helpGroup) block() string {
 	lines := []string{accentStyle.Render(g.name)}
 	for _, k := range g.keys {
-		lines = append(lines, fmt.Sprintf("  %-10s %s", k.Help().Key, k.Help().Desc))
+		lines = append(lines, fmt.Sprintf("  %-9s %s", k.Help().Key, k.Help().Desc))
 	}
 	return strings.Join(lines, "\n")
 }
 
-// View fills a column with groups until the next would not fit the height, then starts
-// the next column.
+// View flows the groups' lines down columns of the available height. A group that runs
+// on into the next column repeats its heading there; a column never starts with a gap or
+// ends on a heading.
 // shortcut: columns that are wider than the terminal are cut, not wrapped.
 func (o helpOverlay) View() tea.View {
+	var lines []string
+	var head []int // the index of each line's group heading, -1 for a gap
+	for i, g := range o.groups {
+		if i > 0 {
+			lines, head = append(lines, ""), append(head, -1)
+		}
+		h := len(lines)
+		for _, l := range strings.Split(g.block(), "\n") {
+			lines, head = append(lines, l), append(head, h)
+		}
+	}
 	var cols []string
-	var cur []string
-	used := 0
-	flush := func() {
-		if len(cur) > 0 {
-			cols = append(cols, strings.Join(cur, "\n\n"))
-			cur, used = nil, 0
+	for at := 0; at < len(lines); {
+		if head[at] < 0 {
+			at++
 		}
-	}
-	for _, g := range o.groups {
-		blk := g.block()
-		h := lipgloss.Height(blk)
-		if len(cur) > 0 && used+1+h > o.height {
-			flush()
+		col := []string{}
+		if head[at] != at { // a group running on from the previous column
+			col = append(col, lines[head[at]])
 		}
-		if len(cur) > 0 {
-			used++
+		n := min(max(o.height-len(col), 2), len(lines)-at)
+		if at+n < len(lines) && head[at+n-1] == at+n-1 {
+			n--
 		}
-		cur = append(cur, blk)
-		used += h
+		if len(cols) > 0 {
+			cols = append(cols, "  ")
+		}
+		cols = append(cols, strings.Join(append(col, lines[at:at+n]...), "\n"))
+		at += n
 	}
-	flush()
-	var parts []string
-	for _, c := range cols {
-		parts = append(parts, lipgloss.NewStyle().MarginRight(3).Render(c))
-	}
-	return tea.NewView(lipgloss.JoinHorizontal(lipgloss.Top, parts...))
+	return tea.NewView(lipgloss.JoinHorizontal(lipgloss.Top, cols...))
 }
 
 func (o helpOverlay) title() string { return "Keys" }

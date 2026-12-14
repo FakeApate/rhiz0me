@@ -172,7 +172,7 @@ func styleRow(n console.NodeView, cells []string) table.Row {
 		}
 		return cells
 	}
-	st := mutedStyle
+	st := faintStyle
 	switch n.Reachability {
 	case "unreachable":
 		st = errStyle
@@ -323,14 +323,14 @@ func (h homeModel) listView() string {
 	focused := h.focus == paneList
 	head := titleStyle.Render(title)
 	if focused {
-		head = accentStyle.Render(title)
+		head = focusStyle.Render(title)
 	}
 	if h.filtering || h.filter.Value() != "" {
 		head += "  " + h.filter.View()
 	}
 	body := h.list.View()
 	if len(h.snap.Nodes) == 0 {
-		body = mutedStyle.Render("no nodes yet, press m to mint one")
+		body = faintStyle.Render("no nodes yet, press m to mint one")
 	}
 	return framePane(w, h.height, focused, head+"\n"+body)
 }
@@ -512,7 +512,7 @@ func (d detailModel) view(focused bool) string {
 	n := *d.node
 	title := titleStyle
 	if focused {
-		title = accentStyle
+		title = focusStyle
 	}
 	head := title.Render(shortID(n.ID)) + "  " + n.Reachability
 	if n.Reachability == "reachable" {

@@ -169,13 +169,13 @@ func TestStaleListWhenDisconnected(t *testing.T) {
 	waitFor(t, func() bool { s := core.Snapshot(); return s.Connected && len(s.Nodes) == 1 })
 
 	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
-	if c := content(a); strings.Contains(c, "Nodes (stale)") {
+	if c := plain(a); strings.Contains(c, "Nodes (stale)") {
 		t.Fatalf("connected list marked stale:\n%s", c)
 	}
 	close(drop)
 	waitFor(t, func() bool { return !core.Snapshot().Connected })
 	a, _ = send(a, updateMsg{})
-	c := content(a)
+	c := plain(a)
 	if !strings.Contains(c, "Nodes (stale)") || !strings.Contains(c, "n1") {
 		t.Fatalf("disconnected list should keep n1 and read stale:\n%s", c)
 	}
@@ -199,7 +199,7 @@ func TestHomeSelectFocusesCore(t *testing.T) {
 func TestNarrowLayoutSwapsPanes(t *testing.T) {
 	core := startCore(t, "n1")
 	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 80, Height: 30}, updateMsg{})
-	c := content(a)
+	c := plain(a)
 	if !strings.Contains(c, "Nodes") || strings.Contains(c, "Ports") {
 		t.Fatalf("narrow view should show the list only:\n%s", c)
 	}
@@ -207,7 +207,7 @@ func TestNarrowLayoutSwapsPanes(t *testing.T) {
 		t.Fatalf("list-only view focuses %q", core.Focused())
 	}
 	a, _ = send(a, press("enter"))
-	c = content(a)
+	c = plain(a)
 	if strings.Contains(c, "Nodes") || !strings.Contains(c, "Ports") {
 		t.Fatalf("enter should show the detail only:\n%s", c)
 	}
@@ -215,7 +215,7 @@ func TestNarrowLayoutSwapsPanes(t *testing.T) {
 		t.Fatalf("detail focuses %q, want n1", core.Focused())
 	}
 	a, _ = send(a, press("esc"))
-	c = content(a)
+	c = plain(a)
 	if !strings.Contains(c, "Nodes") || strings.Contains(c, "Ports") {
 		t.Fatalf("esc should return to the list:\n%s", c)
 	}
@@ -223,7 +223,7 @@ func TestNarrowLayoutSwapsPanes(t *testing.T) {
 		t.Fatalf("closed detail still focuses %q", core.Focused())
 	}
 	a, _ = send(a, tea.WindowSizeMsg{Width: 120, Height: 30})
-	c = content(a)
+	c = plain(a)
 	if !strings.Contains(c, "Nodes") || !strings.Contains(c, "Ports") {
 		t.Fatalf("wide view should show both panes:\n%s", c)
 	}
@@ -763,5 +763,113 @@ func TestWheelOnEmptyTablesKeepsCursor(t *testing.T) {
 				t.Fatalf("tab %d: cursor %d after %v", c.tab, c.cur(), b)
 			}
 		}
+	}
+}
+
+func TestWheelScrollsBuildLogUpFromBottom(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	a, _ = send(a, openBuildMsg{jobID: "j1", nodeID: "n1", state: "running"})
+	b := a.buildTabs[0]
+	for i := range 100 {
+		b.lines = append(b.lines, fmt.Sprintf("line %d", i))
+	}
+	b.vp.SetContent(strings.Join(b.lines, "\n"))
+	b.vp.GotoBottom()
+	bottom := b.vp.YOffset()
+	a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 10, Button: tea.MouseWheelUp})
+	if got := a.buildTabs[0].vp.YOffset(); got != bottom-wheelStep {
+		t.Fatalf("offset %d, want %d", got, bottom-wheelStep)
+	}
+}
+
+func TestTabBarKeepsActiveBuildTabOnScreen(t *testing.T) {
+	a := mouseApp(t, 80, 24, "n1")
+	for i := range 4 {
+		a, _ = send(a, openBuildMsg{jobID: fmt.Sprintf("job%d", i), nodeID: fmt.Sprintf("node%04d", i), state: "succeeded"})
+	}
+	x := func(s string) int {
+		bar := strings.Split(plain(a), "\n")[0]
+		i := strings.Index(bar, s)
+		if i < 0 {
+			t.Fatalf("%q not in the tab bar: %q", s, bar)
+		}
+		return lipgloss.Width(bar[:i])
+	}
+	x("‹")
+	a = click(a, x("build node0003")+1, 0, tea.MouseLeft)
+	if a.active != firstBuildTab+3 {
+		t.Fatalf("a click on the active tab moved to %d", a.active)
+	}
+	a = click(a, x("build node0002")+1, 0, tea.MouseLeft)
+	if a.active != firstBuildTab+2 {
+		t.Fatalf("a click on node0002 moved to %d", a.active)
+	}
+	a = click(a, x("Events")+1, 0, tea.MouseLeft)
+	if a.active != tabEventsLog {
+		t.Fatalf("a click on Events moved to %d", a.active)
+	}
+}
+
+func TestStatusBarKeepsHelpWithLongStatus(t *testing.T) {
+	a := mouseApp(t, 80, 24, "n1")
+	a.snap.FactorySyncError = strings.Repeat("connection refused ", 4)
+	a.flash(strings.Repeat("push failed badly ", 4), true)
+	lines := strings.Split(plain(a), "\n")
+	if last := lines[len(lines)-1]; !strings.Contains(last, "? help") || !strings.HasPrefix(last, " push failed") {
+		t.Fatalf("status line: %q", last)
+	}
+}
+
+func TestWheelScrollsOpenPane(t *testing.T) {
+	var kv []string
+	for i := range 30 {
+		kv = append(kv, fmt.Sprintf(`"k%02d":%d`, i, i))
+	}
+	ts := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	evs := []*monitorv1.Event{
+		{Id: 1, Ts: ts, Type: "node.up", NodeId: "n1", Severity: "info", Message: "older"},
+		{Id: 2, Ts: ts, Type: "node.up", NodeId: "n1", Severity: "info", Message: "newer", Data: "{" + strings.Join(kv, ",") + "}"},
+	}
+	a, _ := newInfoApp(t, &infoEnv{}, evs, "n1")
+	a, _ = send(a, press("5"), press("enter")) // the detail's Events sub-tab, newest first
+	if !a.home.detail.paneOpen {
+		t.Fatal("detail pane did not open")
+	}
+	a, _ = send(a, tea.MouseWheelMsg{X: 60, Y: lineOf(t, a, `"k01"`), Button: tea.MouseWheelDown})
+	if a.home.detail.pane.YOffset() != wheelStep || a.home.detail.table.Cursor() != 0 {
+		t.Fatalf("detail: pane offset %d, cursor %d", a.home.detail.pane.YOffset(), a.home.detail.table.Cursor())
+	}
+	a, _ = send(a, press("esc"), press("esc"), press("E"), press("enter"))
+	if !a.events.paneOpen {
+		t.Fatal("events pane did not open")
+	}
+	a, _ = send(a, tea.MouseWheelMsg{X: 10, Y: lineOf(t, a, `"k01"`), Button: tea.MouseWheelDown})
+	if a.events.pane.YOffset() != wheelStep || a.events.table.Cursor() != 0 {
+		t.Fatalf("events: pane offset %d, cursor %d", a.events.pane.YOffset(), a.events.table.Cursor())
+	}
+	a, _ = send(a, tea.MouseWheelMsg{X: 10, Y: lineOf(t, a, `"k05"`), Button: tea.MouseWheelUp})
+	if a.events.pane.YOffset() != 0 {
+		t.Fatalf("events: pane offset %d after wheel up", a.events.pane.YOffset())
+	}
+}
+
+var underline = regexp.MustCompile(`\x1b\[(?:[0-9]+;)*4(?:;[0-9]+)*m`)
+
+func TestFocusedPaneTitleUnderlined(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	if !underline.MatchString(a.home.listView()) || underline.MatchString(a.home.detailView()) {
+		t.Fatal("list focused: only the list title should be underlined")
+	}
+	a, _ = send(a, press("enter"))
+	if underline.MatchString(a.home.listView()) || !underline.MatchString(a.home.detailView()) {
+		t.Fatal("detail focused: only the detail title should be underlined")
+	}
+}
+
+func TestMutedTextIsFaint(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	bar := a.tabBar()
+	if strings.Contains(bar, ";90m") || strings.Contains(bar, "[90m") || !strings.Contains(bar, "\x1b[2m") {
+		t.Fatalf("inactive tabs are not faint: %q", bar)
 	}
 }

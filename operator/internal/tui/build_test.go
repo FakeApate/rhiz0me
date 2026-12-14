@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -340,5 +341,16 @@ func TestMintIgnoresSyncFlag(t *testing.T) {
 	a, _ = send(a, press("m"))
 	if a.overlay == nil {
 		t.Fatalf("mint refused: %q", a.flashText)
+	}
+}
+
+func TestSucceededFollowingBuildFooterOffersOpen(t *testing.T) {
+	b := &buildModel{following: true, state: "succeeded"}
+	var helps []string
+	for _, k := range b.footer(newKeyMap()) {
+		helps = append(helps, k.Help().Desc)
+	}
+	if !slices.Contains(helps, "open node") || !slices.Contains(helps, "scroll") {
+		t.Fatalf("footer %v", helps)
 	}
 }

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"connectrpc.com/connect"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
@@ -219,7 +220,8 @@ func TestPushFailureKeepsStage(t *testing.T) {
 	if stageCount(a) != 1 {
 		t.Fatalf("count %d, want 1", stageCount(a))
 	}
-	if c := content(a); !strings.Contains(c, "push failed") || !strings.Contains(c, "refused") {
+	// The status bar shows the flash cut to leave the keys room.
+	if c := content(a); !strings.Contains(c, "push failed") || !strings.Contains(a.flashText, "refused") {
 		t.Fatalf("status bar lacks the error:\n%s", c)
 	}
 }
@@ -424,8 +426,8 @@ func TestHelpGroupsListTheirOwnKeys(t *testing.T) {
 		t.Fatalf("groups %v", names)
 	}
 	want := map[string][]string{
-		"Global":    {"quit", "close tab", "next tab"},
-		"Dashboard": {"open", "mint", "download", "sub-tab", "undo all", "push"},
+		"Global":    {"quit", "close tab", "next tab", "m         mint", "esc/q     back"},
+		"Dashboard": {"open", "mint", "download", "1-5       sub-tab", "undo all", "push", "focus", "shift+←/→ scroll", "ctrl+f/b  page", "g/G       top/bottom"},
 		"Events":    {"data", "open node", "filter"},
 		"Builds":    {"open", "refresh"},
 		"Build":     {"scroll", "open node", "close"},
@@ -434,6 +436,9 @@ func TestHelpGroupsListTheirOwnKeys(t *testing.T) {
 		blk := sgr.ReplaceAllString(g.block(), "")
 		if !strings.HasPrefix(blk, g.name+"\n") {
 			t.Fatalf("%s lacks its heading:\n%s", g.name, blk)
+		}
+		if strings.Contains(blk, "jump to tab") {
+			t.Fatalf("%s still says jump to tab:\n%s", g.name, blk)
 		}
 		for _, w := range want[g.name] {
 			if !strings.Contains(blk, w) {
@@ -461,6 +466,13 @@ func TestHelpFitsSmallTerminal(t *testing.T) {
 		if !strings.Contains(c, w) {
 			t.Fatalf("clipped at 80x24, lacks %q:\n%s", w, c)
 		}
+	}
+	// The dialog's right border is on screen when the framed dialog fits the width.
+	if w := lipgloss.Width(frameDialog(o)); w > 80 {
+		t.Fatalf("dialog is %d columns wide at 80x24:\n%s", w, c)
+	}
+	if hgt := lipgloss.Height(frameDialog(o)); hgt > 24 {
+		t.Fatalf("dialog is %d rows tall at 80x24:\n%s", hgt, c)
 	}
 }
 
