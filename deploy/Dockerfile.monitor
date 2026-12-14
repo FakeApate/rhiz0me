@@ -6,10 +6,11 @@
 # proxy; it never holds credentials, so no vault mount (see compose.yaml).
 FROM golang:1.26-bookworm AS build
 WORKDIR /src
-# services replaces the shared `gen` module with ../gen, so gen/go.mod must be present
+# services replaces the shared `gen` and `mtls` modules with sibling paths, so their go.mod must be present
 # for `go mod download` (and gen/ source for the build). Copy the go.mod/go.sum first so
 # the dependency-download layer stays cached across source-only changes.
 COPY gen/go.mod gen/go.sum ./gen/
+COPY mtls/go.mod mtls/go.sum* ./mtls/
 COPY services/go.mod services/go.sum ./services/
 RUN cd services && go mod download
 COPY gen/ ./gen/

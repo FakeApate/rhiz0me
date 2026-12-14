@@ -30,6 +30,11 @@ services:
     volumes:
       - factory-artifacts:/artifacts
       - vault:/vault
+      # ADR 0009: each private key lives only in its owner's volume; public keys cross
+      # read-only, one writer per file.
+      - factory-key:/factory-key
+      - factory-pub:/factory-pub
+      - monitor-pub:/monitor-pub:ro
 
   monitor:
     build:
@@ -51,15 +56,18 @@ services:
       # (set MONITOR_DB to a file path instead of a postgres:// URL).
       MONITOR_DB: postgres://${MONITOR_DB_USER:?set in deploy/.env}:${MONITOR_DB_PASSWORD:?set in deploy/.env}@postgres:5432/config?sslmode=disable
       MONITOR_PROBE_INTERVAL: 60s
-      # Same-host seam: dial the registry over plain HTTP (co-located, no transport
-      # auth; see docs/architecture/07_deployment_view.md).
-      MONITOR_REGISTRY_URL: http://builder:8080
+      # The registry is dialed over pinned mTLS (ADR 0009); http:// is refused.
+      MONITOR_REGISTRY_URL: https://builder:8080
       MONITOR_SOCKS5: tor-client:9050
       MONITOR_SYNC_INTERVAL: 30s
     networks: [ops-net, seam]
     # Loopback-only: the operator's monitor.v1 (Connect) seam, never exposed beyond the host.
     ports:
       - "127.0.0.1:8090:8090"
+    volumes:
+      - monitor-key:/monitor-key
+      - monitor-pub:/monitor-pub
+      - factory-pub:/factory-pub:ro
 
   tor-client:
     build:
@@ -149,3 +157,7 @@ volumes:
   tor-data: { name: tor-data }
   vault: { name: vault }
   db-data: { name: db-data }
+  factory-key: { name: factory-key }
+  factory-pub: { name: factory-pub }
+  monitor-key: { name: monitor-key }
+  monitor-pub: { name: monitor-pub }
