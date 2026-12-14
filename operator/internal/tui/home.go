@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -69,6 +70,7 @@ func newHome() homeModel {
 // setFocus gives the keys to p and lights only its table's selected row.
 func (h *homeModel) setFocus(p pane) {
 	h.focus = p
+	h.paintRows(h.list.Cursor())
 	for _, t := range []struct {
 		m  *table.Model
 		on bool
@@ -114,18 +116,31 @@ func (h *homeModel) applyFilter() {
 		ns = filterNodes(ns, q)
 	}
 	h.nodes = ns
-	now := time.Now()
-	rows := make([]table.Row, len(ns))
 	cursor := 0
 	for i, n := range ns {
-		rows[i] = styleRow(n, nodeRowAt(n, now))
 		if n.ID == h.selected {
 			cursor = i
 		}
 	}
-	h.list.SetRows(rows)
+	h.paintRows(cursor)
 	h.list.SetCursor(cursor)
 	h.syncSelected()
+}
+
+// paintRows sets the list rows. The selected row of the focused list re-opens the
+// selection style after the dot, whose colour reset would otherwise end it.
+func (h *homeModel) paintRows(cursor int) {
+	now := time.Now()
+	sel := tableStyles(true).Selected.Render("x")
+	open := sel[:strings.Index(sel, "x")]
+	rows := make([]table.Row, len(h.nodes))
+	for i, n := range h.nodes {
+		rows[i] = styleRow(n, nodeRowAt(n, now))
+		if i == cursor && h.focus == paneList && n.Lifecycle != lifecycleRevoked {
+			rows[i][0] += open
+		}
+	}
+	h.list.SetRows(rows)
 }
 
 // syncSelected reads the selection from the list cursor and points the detail at it.
@@ -134,6 +149,7 @@ func (h *homeModel) syncSelected() {
 	if c := h.list.Cursor(); c >= 0 && c < len(h.nodes) {
 		h.selected = h.nodes[c].ID
 	}
+	h.paintRows(h.list.Cursor())
 	h.detail.setNode(h.node(), h.snap.Events)
 }
 
@@ -317,7 +333,7 @@ func (h homeModel) detailView() string {
 	if h.wide() {
 		w -= listPaneWidth
 	}
-	return framePane(w, h.height, h.focus == paneDetail, h.detail.view())
+	return framePane(w, h.height, h.focus == paneDetail, h.detail.view(h.focus == paneDetail))
 }
 
 // framePane boxes content in a w by h border, cutting lines that do not fit instead of
@@ -482,12 +498,16 @@ func fitColumns(w int, cols []table.Column) []table.Column {
 	return cols
 }
 
-func (d detailModel) view() string {
+func (d detailModel) view(focused bool) string {
 	if d.node == nil {
 		return faintStyle.Render("no node selected")
 	}
 	n := *d.node
-	head := titleStyle.Render(shortID(n.ID)) + "  " + n.Reachability
+	title := titleStyle
+	if focused {
+		title = accentStyle
+	}
+	head := title.Render(shortID(n.ID)) + "  " + n.Reachability
 	if n.Reachability == "reachable" {
 		head += fmt.Sprintf("  %d ms", n.RTTMs)
 	}
