@@ -41,7 +41,7 @@ INSERT INTO audit (ts, node_id, action, detail) VALUES ($1, $2, $3, $4)
 
 type InsertAuditParams struct {
 	Ts     string
-	NodeID string
+	NodeID pgtype.Text
 	Action string
 	Detail string
 }
@@ -78,6 +78,27 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) error {
 	return err
 }
 
+const insertOperatorAudit = `-- name: InsertOperatorAudit :exec
+INSERT INTO audit (ts, operator, action, detail) VALUES ($1, $2, $3, $4)
+`
+
+type InsertOperatorAuditParams struct {
+	Ts       string
+	Operator pgtype.Text
+	Action   string
+	Detail   string
+}
+
+func (q *Queries) InsertOperatorAudit(ctx context.Context, arg InsertOperatorAuditParams) error {
+	_, err := q.db.Exec(ctx, insertOperatorAudit,
+		arg.Ts,
+		arg.Operator,
+		arg.Action,
+		arg.Detail,
+	)
+	return err
+}
+
 const listAudit = `-- name: ListAudit :many
 SELECT ts, node_id, action, detail
 FROM audit WHERE node_id = $1 ORDER BY id ASC
@@ -85,12 +106,12 @@ FROM audit WHERE node_id = $1 ORDER BY id ASC
 
 type ListAuditRow struct {
 	Ts     string
-	NodeID string
+	NodeID pgtype.Text
 	Action string
 	Detail string
 }
 
-func (q *Queries) ListAudit(ctx context.Context, nodeID string) ([]ListAuditRow, error) {
+func (q *Queries) ListAudit(ctx context.Context, nodeID pgtype.Text) ([]ListAuditRow, error) {
 	rows, err := q.db.Query(ctx, listAudit, nodeID)
 	if err != nil {
 		return nil, err

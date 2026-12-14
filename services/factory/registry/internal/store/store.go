@@ -22,6 +22,8 @@ type Store interface {
 	ListSince(ctx context.Context, since int64) ([]model.NodeSeq, error)
 	Revoke(ctx context.Context, id string) error
 	Audit(ctx context.Context, nodeID string) ([]model.AuditEntry, error)
+	// AuditOperator records an operator lifecycle event (operator_minted, operator_revoked).
+	AuditOperator(ctx context.Context, name, action, detail string) error
 	Close() error
 }
 

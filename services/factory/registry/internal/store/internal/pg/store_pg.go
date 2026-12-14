@@ -111,7 +111,7 @@ func (s *pgStore) Create(ctx context.Context, n model.Node) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	if err := q.InsertAudit(ctx, pgdb.InsertAuditParams{
 		Ts:     now,
-		NodeID: n.ID,
+		NodeID: pgtype.Text{String: n.ID, Valid: true},
 		Action: "created",
 		Detail: "",
 	}); err != nil {
@@ -186,7 +186,7 @@ func (s *pgStore) Revoke(ctx context.Context, id string) error {
 	}
 	if err := q.InsertAudit(ctx, pgdb.InsertAuditParams{
 		Ts:     now,
-		NodeID: id,
+		NodeID: pgtype.Text{String: id, Valid: true},
 		Action: "revoked",
 		Detail: "",
 	}); err != nil {
@@ -195,8 +195,17 @@ func (s *pgStore) Revoke(ctx context.Context, id string) error {
 	return tx.Commit(ctx)
 }
 
+func (s *pgStore) AuditOperator(ctx context.Context, name, action, detail string) error {
+	return s.q.InsertOperatorAudit(ctx, pgdb.InsertOperatorAuditParams{
+		Ts:       time.Now().UTC().Format(time.RFC3339),
+		Operator: pgtype.Text{String: name, Valid: true},
+		Action:   action,
+		Detail:   detail,
+	})
+}
+
 func (s *pgStore) Audit(ctx context.Context, nodeID string) ([]model.AuditEntry, error) {
-	rows, err := s.q.ListAudit(ctx, nodeID)
+	rows, err := s.q.ListAudit(ctx, pgtype.Text{String: nodeID, Valid: true})
 	if err != nil {
 		return nil, err
 	}
@@ -204,7 +213,7 @@ func (s *pgStore) Audit(ctx context.Context, nodeID string) ([]model.AuditEntry,
 	for _, row := range rows {
 		out = append(out, model.AuditEntry{
 			TS:     row.Ts,
-			NodeID: row.NodeID,
+			NodeID: row.NodeID.String,
 			Action: row.Action,
 			Detail: row.Detail,
 		})

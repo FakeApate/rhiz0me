@@ -40,7 +40,7 @@ INSERT INTO audit (ts, node_id, action, detail) VALUES (?, ?, ?, ?)
 
 type InsertAuditParams struct {
 	Ts     string
-	NodeID string
+	NodeID sql.NullString
 	Action string
 	Detail string
 }
@@ -77,6 +77,27 @@ func (q *Queries) InsertNode(ctx context.Context, arg InsertNodeParams) error {
 	return err
 }
 
+const insertOperatorAudit = `-- name: InsertOperatorAudit :exec
+INSERT INTO audit (ts, operator, action, detail) VALUES (?, ?, ?, ?)
+`
+
+type InsertOperatorAuditParams struct {
+	Ts       string
+	Operator sql.NullString
+	Action   string
+	Detail   string
+}
+
+func (q *Queries) InsertOperatorAudit(ctx context.Context, arg InsertOperatorAuditParams) error {
+	_, err := q.db.ExecContext(ctx, insertOperatorAudit,
+		arg.Ts,
+		arg.Operator,
+		arg.Action,
+		arg.Detail,
+	)
+	return err
+}
+
 const listAudit = `-- name: ListAudit :many
 SELECT ts, node_id, action, detail
 FROM audit WHERE node_id = ? ORDER BY id ASC
@@ -84,12 +105,12 @@ FROM audit WHERE node_id = ? ORDER BY id ASC
 
 type ListAuditRow struct {
 	Ts     string
-	NodeID string
+	NodeID sql.NullString
 	Action string
 	Detail string
 }
 
-func (q *Queries) ListAudit(ctx context.Context, nodeID string) ([]ListAuditRow, error) {
+func (q *Queries) ListAudit(ctx context.Context, nodeID sql.NullString) ([]ListAuditRow, error) {
 	rows, err := q.db.QueryContext(ctx, listAudit, nodeID)
 	if err != nil {
 		return nil, err

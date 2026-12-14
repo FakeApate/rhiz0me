@@ -66,7 +66,7 @@ func (s *sqliteStore) Create(ctx context.Context, n model.Node) error {
 	now := time.Now().UTC().Format(time.RFC3339)
 	if err := q.InsertAudit(ctx, dbgen.InsertAuditParams{
 		Ts:     now,
-		NodeID: n.ID,
+		NodeID: sql.NullString{String: n.ID, Valid: true},
 		Action: "created",
 		Detail: "",
 	}); err != nil {
@@ -140,7 +140,7 @@ func (s *sqliteStore) Revoke(ctx context.Context, id string) error {
 	}
 	if err := q.InsertAudit(ctx, dbgen.InsertAuditParams{
 		Ts:     now,
-		NodeID: id,
+		NodeID: sql.NullString{String: id, Valid: true},
 		Action: "revoked",
 		Detail: "",
 	}); err != nil {
@@ -149,8 +149,17 @@ func (s *sqliteStore) Revoke(ctx context.Context, id string) error {
 	return tx.Commit()
 }
 
+func (s *sqliteStore) AuditOperator(ctx context.Context, name, action, detail string) error {
+	return s.q.InsertOperatorAudit(ctx, dbgen.InsertOperatorAuditParams{
+		Ts:       time.Now().UTC().Format(time.RFC3339),
+		Operator: sql.NullString{String: name, Valid: true},
+		Action:   action,
+		Detail:   detail,
+	})
+}
+
 func (s *sqliteStore) Audit(ctx context.Context, nodeID string) ([]model.AuditEntry, error) {
-	rows, err := s.q.ListAudit(ctx, nodeID)
+	rows, err := s.q.ListAudit(ctx, sql.NullString{String: nodeID, Valid: true})
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +167,7 @@ func (s *sqliteStore) Audit(ctx context.Context, nodeID string) ([]model.AuditEn
 	for _, row := range rows {
 		out = append(out, model.AuditEntry{
 			TS:     row.Ts,
-			NodeID: row.NodeID,
+			NodeID: row.NodeID.String,
 			Action: row.Action,
 			Detail: row.Detail,
 		})
