@@ -13,6 +13,18 @@ import (
 	"time"
 )
 
+// writeAtomic replaces path via rename so a sweep never reads a truncated file.
+func writeAtomic(t *testing.T, path string, b []byte) {
+	t.Helper()
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // guardSetup serves a streaming handler behind ServerConfig and Guard, with a pin file holding
 // the client key. It returns the open stream reader and the pin file path.
 func guardSetup(t *testing.T) (*bufio.Reader, string) {
@@ -20,9 +32,7 @@ func guardSetup(t *testing.T) (*bufio.Reader, string) {
 	srvKey, cliKey := newKey(t), newKey(t)
 	pinFile := filepath.Join(t.TempDir(), "operators")
 	writePin := func() {
-		if err := os.WriteFile(pinFile, []byte(FormatPin("alice", pubOf(cliKey))+"\n"), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeAtomic(t, pinFile, []byte(FormatPin("alice", pubOf(cliKey))+"\n"))
 	}
 	writePin()
 	allowed := func() (Pins, error) { return ReadPins(pinFile) }
@@ -75,9 +85,7 @@ func guardSetup(t *testing.T) (*bufio.Reader, string) {
 
 func TestGuardClosesRevokedStream(t *testing.T) {
 	r, pinFile := guardSetup(t)
-	if err := os.WriteFile(pinFile, nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeAtomic(t, pinFile, nil)
 	errc := make(chan error, 1)
 	go func() {
 		for {
@@ -97,9 +105,7 @@ func TestGuardClosesRevokedStream(t *testing.T) {
 func TestGuardKeepsListedPeer(t *testing.T) {
 	r, pinFile := guardSetup(t)
 	b, _ := os.ReadFile(pinFile)
-	if err := os.WriteFile(pinFile, append([]byte("# touched\n"), b...), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeAtomic(t, pinFile, append([]byte("# touched\n"), b...))
 	end := time.Now().Add(500 * time.Millisecond)
 	for time.Now().Before(end) {
 		if _, err := r.ReadString('\n'); err != nil {

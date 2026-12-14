@@ -16,13 +16,13 @@ type Guard struct {
 	logf    func(string, ...any)
 
 	mu    sync.Mutex
-	conns map[*tls.Conn]struct{}
+	conns map[*tls.Conn]string
 	last  Pins
 }
 
 // NewGuard returns a Guard that consults allowed for the current pin set.
 func NewGuard(allowed func() (Pins, error), logf func(string, ...any)) *Guard {
-	return &Guard{allowed: allowed, logf: logf, conns: map[*tls.Conn]struct{}{}}
+	return &Guard{allowed: allowed, logf: logf, conns: map[*tls.Conn]string{}}
 }
 
 // ConnState plugs into http.Server.ConnState. It tracks TLS connections from StateActive (the
@@ -32,22 +32,29 @@ func (g *Guard) ConnState(c net.Conn, s http.ConnState) {
 	if !ok {
 		return
 	}
-	g.mu.Lock()
-	defer g.mu.Unlock()
 	switch s {
 	case http.StateActive:
-		if _, seen := g.conns[tc]; seen {
+		g.mu.Lock()
+		_, seen := g.conns[tc]
+		g.mu.Unlock()
+		if seen {
 			return
 		}
-		g.conns[tc] = struct{}{}
-		if pins, err := g.allowed(); err == nil {
+		name := "unknown"
+		if pins, err := g.allowed(); err == nil { // read outside the lock so sweeps are not delayed
 			cs := tc.ConnectionState()
-			if name, ok := PeerName(&cs, pins); ok {
+			if n, ok := PeerName(&cs, pins); ok {
+				name = n
 				g.logf("mtls: peer %s connected", name)
 			}
 		}
+		g.mu.Lock()
+		g.conns[tc] = name
+		g.mu.Unlock()
 	case http.StateClosed, http.StateHijacked:
+		g.mu.Lock()
 		delete(g.conns, tc)
+		g.mu.Unlock()
 	}
 }
 
@@ -69,7 +76,6 @@ func (g *Guard) Run(ctx context.Context, every time.Duration) {
 func (g *Guard) sweep() {
 	pins, err := g.allowed()
 	g.mu.Lock()
-	defer g.mu.Unlock()
 	if err != nil {
 		g.logf("mtls: guard: reading pins: %v", err)
 		pins = g.last
@@ -77,14 +83,20 @@ func (g *Guard) sweep() {
 		g.last = pins
 	}
 	if pins == nil {
+		g.mu.Unlock()
 		return
 	}
-	for tc := range g.conns {
+	revoked := map[*tls.Conn]string{}
+	for tc, name := range g.conns {
 		cs := tc.ConnectionState()
-		if name, ok := PeerName(&cs, pins); !ok {
-			g.logf("mtls: closing connection of revoked peer (was %s)", name)
-			tc.Close()
+		if _, ok := PeerName(&cs, pins); !ok {
+			revoked[tc] = name
 			delete(g.conns, tc)
 		}
+	}
+	g.mu.Unlock()
+	for tc, name := range revoked {
+		g.logf("mtls: peer %s revoked, closing connection", name)
+		tc.Close()
 	}
 }
