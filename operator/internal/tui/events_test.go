@@ -34,8 +34,8 @@ func TestEventsTabFiltersByNode(t *testing.T) {
 func TestEventsScreen(t *testing.T) {
 	a, _ := newInfoApp(t, &infoEnv{}, testEvents(), "n1", "n2")
 	a, _ = send(a, press("esc"), press("E"))
-	if a.screen != screenEvents || len(a.events.events) != 3 {
-		t.Fatalf("screen %v, %d events", a.screen, len(a.events.events))
+	if a.active != tabEventsLog || len(a.events.events) != 3 {
+		t.Fatalf("active %d, %d events", a.active, len(a.events.events))
 	}
 	a, _ = send(a, press("/"))
 	a = typeText(a, "went")
@@ -57,11 +57,15 @@ func TestEventsScreen(t *testing.T) {
 		t.Fatalf("data pane missing:\n%s", content(a))
 	}
 	a, _ = send(a, press("esc")) // closes the pane
-	a, _ = send(a, press("up"))  // event 2, node n2
+	a, _ = send(a, press("esc")) // nothing left to back out of
+	if a.active != tabEventsLog {
+		t.Fatalf("esc on bare events moved to tab %d", a.active)
+	}
+	a, _ = send(a, press("up")) // event 2, node n2
 	a, cmd := send(a, press("o"))
 	a, _ = send(a, cmd())
-	if a.screen != screenHome || a.home.selected != "n2" || a.home.focus != paneDetail {
-		t.Fatalf("screen %v, selected %q, open %v", a.screen, a.home.selected, a.home.focus == paneDetail)
+	if a.active != tabDashboard || a.home.selected != "n2" || a.home.focus != paneDetail {
+		t.Fatalf("active %d, selected %q, open %v", a.active, a.home.selected, a.home.focus == paneDetail)
 	}
 }
 
@@ -71,8 +75,8 @@ func TestEventsOpenMissingNode(t *testing.T) {
 	a, _ = send(a, press("esc"), press("E")) // newest first: the ghost event is on top
 	a, cmd := send(a, press("o"))
 	a, _ = send(a, cmd())
-	if a.screen != screenEvents || !strings.Contains(a.flashText, "node ghost no longer in the fleet") {
-		t.Fatalf("screen %v, flash %q", a.screen, a.flashText)
+	if a.active != tabEventsLog || !strings.Contains(a.flashText, "node ghost no longer in the fleet") {
+		t.Fatalf("active %d, flash %q", a.active, a.flashText)
 	}
 }
 

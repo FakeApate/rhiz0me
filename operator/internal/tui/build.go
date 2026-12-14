@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -36,12 +37,10 @@ type mintDoneMsg struct {
 	err           error
 }
 
-// openBuildMsg opens the build page for a job; the page follows the log unless the
-// job is already finished (done), when it shows the stored state and error only.
+// openBuildMsg opens or focuses the build tab for a job. state and errText are the
+// Builds row's, shown until the watch replays the job or when it cannot.
 type openBuildMsg struct {
 	jobID, nodeID, state, errText string
-	done                          bool
-	from                          screen
 }
 
 // watchStartedMsg is the result of WatchJob; cancel stops the watch only.
@@ -93,7 +92,7 @@ func (m *mintDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		return m, tea.Batch(closeOverlay, func() tea.Msg {
-			return openBuildMsg{jobID: msg.jobID, nodeID: msg.nodeID, from: screenHome}
+			return openBuildMsg{jobID: msg.jobID, nodeID: msg.nodeID}
 		})
 	case tea.KeyPressMsg:
 		if m.busy {
@@ -160,18 +159,15 @@ func (m *mintDialog) View() tea.View {
 	return tea.NewView(b.String())
 }
 
-// buildModel is the build page: header with spinner and state, and the log viewport.
+// buildModel is a build tab: header with spinner and state, and the log viewport.
 type buildModel struct {
-	gen           int  // identifies the current watch; messages of an older one are dropped
-	fresh         bool // minted just now: select the node on success
+	gen           int // identifies the tab's watch; messages of an older one are dropped
 	note          string
 	jobID, nodeID string
 	state         string
 	errText       string
 	lines         []string
 	following     bool // a watch is running
-	done          bool // the job's final state is known and there is no log to follow
-	from          screen
 	events        <-chan client.JobEvent
 	wait          func() error
 	cancel        context.CancelFunc
@@ -180,8 +176,9 @@ type buildModel struct {
 	width, height int
 }
 
-func newBuild() buildModel {
-	return buildModel{spin: spinner.New(spinner.WithSpinner(spinner.Dot)), vp: viewport.New()}
+func newBuild(m openBuildMsg, gen int) *buildModel {
+	return &buildModel{gen: gen, jobID: m.jobID, nodeID: m.nodeID, state: m.state, errText: m.errText,
+		spin: spinner.New(spinner.WithSpinner(spinner.Dot)), vp: newPane()}
 }
 
 func (b *buildModel) resize(w, h int) {
@@ -198,17 +195,15 @@ func (b *buildModel) stop() {
 	b.cancel, b.events, b.following = nil, nil, false
 }
 
-// open starts a page for msg and returns the command that starts the watch.
-func (b *buildModel) open(msg openBuildMsg, f *client.Client) tea.Cmd {
-	b.stop()
-	*b = buildModel{gen: b.gen + 1, fresh: msg.from == screenHome, jobID: msg.jobID, nodeID: msg.nodeID, state: msg.state, errText: msg.errText, done: msg.done,
-		from: msg.from, spin: b.spin, vp: viewport.New(), width: b.width, height: b.height}
-	b.resize(b.width, b.height)
-	if msg.done {
+// start returns the command that starts the watch. WatchJob replays a finished job
+// too; without a Factory the tab keeps the Builds row's state and says why.
+func (b *buildModel) start(f *client.Client) tea.Cmd {
+	if f == nil {
+		b.note = notConfigured + ", cannot follow the log"
 		return nil
 	}
 	b.following = true
-	job, gen := msg.jobID, b.gen
+	job, gen := b.jobID, b.gen
 	ctx, cancel := context.WithCancel(context.Background())
 	return func() tea.Msg {
 		ev, wait, err := f.WatchJob(ctx, job)
@@ -218,6 +213,16 @@ func (b *buildModel) open(msg openBuildMsg, f *client.Client) tea.Cmd {
 		}
 		return watchStartedMsg{gen: gen, jobID: job, events: ev, wait: wait, cancel: cancel}
 	}
+}
+
+// watchFailed records why the watch ended. NotFound means the Factory restarted and
+// lost the job, so the Builds row's state and error stay.
+func (b *buildModel) watchFailed(err error) {
+	if errors.Is(err, client.ErrNotFound) {
+		b.note = "the factory no longer holds this job's log"
+		return
+	}
+	b.errText = err.Error()
 }
 
 // readEvent reads the next event, one per command.
@@ -244,7 +249,8 @@ func (b *buildModel) handle(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 		if msg.err != nil {
-			b.following, b.errText = false, msg.err.Error()
+			b.following = false
+			b.watchFailed(msg.err)
 			return nil
 		}
 		b.events, b.wait, b.cancel = msg.events, msg.wait, msg.cancel
@@ -257,7 +263,7 @@ func (b *buildModel) handle(msg tea.Msg) tea.Cmd {
 			b.stop()
 			switch {
 			case msg.err != nil:
-				b.errText = msg.err.Error()
+				b.watchFailed(msg.err)
 			case !b.terminal():
 				b.errText = "build stream ended before completion"
 			}
@@ -285,18 +291,15 @@ func (b *buildModel) handle(msg tea.Msg) tea.Cmd {
 	}
 }
 
+// update scrolls the log; enter on a succeeded build opens its node.
 func (b *buildModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
-	if key.Matches(msg, k.Back) {
-		b.stop()
-		return func() tea.Msg { return leaveBuildMsg{to: b.from} }
+	if key.Matches(msg, k.Open) && b.state == "succeeded" {
+		return func() tea.Msg { return openNodeMsg{id: b.nodeID} }
 	}
 	var cmd tea.Cmd
 	b.vp, cmd = b.vp.Update(msg)
 	return cmd
 }
-
-// leaveBuildMsg returns from the build page to screen to.
-type leaveBuildMsg struct{ to screen }
 
 func (b buildModel) view() string {
 	state := b.state
@@ -312,11 +315,8 @@ func (b buildModel) view() string {
 		head += "  " + errStyle.Render(b.errText)
 	}
 	body := b.vp.View()
-	if b.done {
-		body = faintStyle.Render("logs are not stored for finished builds")
-		if b.note != "" {
-			body = faintStyle.Render(b.note)
-		}
+	if b.note != "" {
+		body = faintStyle.Render(b.note)
 	}
 	return framePane(b.width, b.height, true, head+"\n\n"+body)
 }
@@ -353,9 +353,6 @@ func (m *buildsModel) set(rows []buildRow) {
 }
 
 func (m *buildsModel) update(msg tea.KeyPressMsg, k keyMap, mon *client.MonitorClient) tea.Cmd {
-	if key.Matches(msg, k.Back) {
-		return func() tea.Msg { return leaveBuildMsg{to: screenHome} }
-	}
 	switch msg.String() {
 	case "r":
 		return m.load(mon)
@@ -365,10 +362,7 @@ func (m *buildsModel) update(msg tea.KeyPressMsg, k keyMap, mon *client.MonitorC
 			return nil
 		}
 		r := m.rows[c]
-		done := r.state == "succeeded" || r.state == "failed"
-		return func() tea.Msg {
-			return openBuildMsg{jobID: r.job, nodeID: r.node, state: r.state, errText: r.err, done: done, from: screenBuilds}
-		}
+		return func() tea.Msg { return openBuildMsg{jobID: r.job, nodeID: r.node, state: r.state, errText: r.err} }
 	}
 	var cmd tea.Cmd
 	m.table, cmd = m.table.Update(msg)
@@ -409,21 +403,11 @@ func (a *app) openMint() tea.Cmd {
 	return nil
 }
 
-// openBuilds shows the build list and loads it.
+// openBuilds focuses the build list and loads it.
 func (a *app) openBuilds() tea.Cmd {
 	if a.deps.Monitor == nil {
 		return a.flash("monitor not available", true)
 	}
-	a.screen = screenBuilds
+	a.active = tabBuildsList
 	return a.builds.load(a.deps.Monitor)
-}
-
-// applyPendingNode selects the minted node on the home screen once the roster has it.
-func (a *app) applyPendingNode() {
-	if a.pendingNode == "" || a.screen != screenHome || a.home.detail.stagedCount() > 0 {
-		return
-	}
-	if a.home.selectNode(a.pendingNode) {
-		a.pendingNode = ""
-	}
 }

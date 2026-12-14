@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,8 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: 'd', Mod: tea.ModCtrl}
 	case "ctrl+u":
 		return tea.KeyPressMsg{Code: 'u', Mod: tea.ModCtrl}
+	case "ctrl+w":
+		return tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl}
 	case "tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "shift+tab":
@@ -76,6 +79,11 @@ func typeText(a app, s string) app {
 }
 
 func content(a app) string { return a.View().Content }
+
+var sgr = regexp.MustCompile("\x1b\\[[0-9;]*m")
+
+// plain is the view without colours; the underlined active tab is styled rune by rune.
+func plain(a app) string { return sgr.ReplaceAllString(content(a), "") }
 
 func protoNode(id string) *monitorv1.Node {
 	return &monitorv1.Node{
@@ -495,7 +503,7 @@ func TestDashboardBackLadder(t *testing.T) {
 		t.Fatal("q should clear the filter")
 	}
 	a, cmd := send(a, press("q"))
-	if cmd != nil || a.home.focus != paneList || a.screen != screenHome {
+	if cmd != nil || a.home.focus != paneList || a.active != tabDashboard {
 		t.Fatal("q on a bare list should do nothing")
 	}
 }
@@ -532,18 +540,38 @@ func TestPagingKeys(t *testing.T) {
 	}
 }
 
-func TestQLeavesEventsLikeEsc(t *testing.T) {
+func TestQOnBareEventsStays(t *testing.T) {
 	a, _ := newInfoApp(t, &infoEnv{}, testEvents(), "n1")
 	a, _ = send(a, press("E"))
-	if a.screen != screenEvents {
-		t.Fatal("E did not open events")
+	if a.active != tabEventsLog {
+		t.Fatal("E did not focus events")
 	}
-	a, cmd := send(a, press("q"))
-	if cmd != nil {
-		a, _ = send(a, cmd())
+	for _, k := range []string{"q", "esc"} {
+		a, _ = send(a, press(k))
+		if a.active != tabEventsLog {
+			t.Fatalf("%s moved to tab %d", k, a.active)
+		}
 	}
-	if a.screen != screenHome {
-		t.Fatalf("q left screen %v", a.screen)
+}
+
+func TestTabCyclesFixedTabs(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	for _, want := range []int{tabEventsLog, tabBuildsList, tabDashboard} {
+		a, _ = send(a, press("tab"))
+		if a.active != want {
+			t.Fatalf("tab: active %d, want %d", a.active, want)
+		}
+	}
+	a, _ = send(a, press("shift+tab"))
+	if a.active != tabBuildsList {
+		t.Fatalf("shift+tab: active %d", a.active)
+	}
+	bar := strings.SplitN(plain(a), "\n", 2)[0]
+	for _, title := range []string{"Dashboard", "Events", "Builds"} {
+		if !strings.Contains(bar, title) {
+			t.Fatalf("tab bar %q lacks %s", bar, title)
+		}
 	}
 }
 

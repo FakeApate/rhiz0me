@@ -20,9 +20,6 @@ type openNodeMsg struct {
 	force bool
 }
 
-// leaveEventsMsg returns to the home screen.
-type leaveEventsMsg struct{}
-
 // eventsModel is the events screen: every event the core holds, newest first.
 type eventsModel struct {
 	all       []console.EventView
@@ -138,8 +135,6 @@ func (e *eventsModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 		case e.filter.Value() != "":
 			e.filter.Reset()
 			e.rebuild()
-		default:
-			return func() tea.Msg { return leaveEventsMsg{} }
 		}
 	case key.Matches(msg, k.Filter):
 		e.filtering = true

@@ -63,7 +63,7 @@ func newBuildApp(t *testing.T, env *buildEnv, ff *factorytest.Fake, builds []*mo
 	return a
 }
 
-func TestMintFlow(t *testing.T) {
+func TestMintOpensBuildTab(t *testing.T) {
 	env := &buildEnv{}
 	ff := &factorytest.Fake{
 		MintFn: func(r *factoryv1.MintNodeRequest) (*factoryv1.MintNodeResponse, error) {
@@ -89,14 +89,20 @@ func TestMintFlow(t *testing.T) {
 	if r.GetProfile() != factoryv1.Profile_PROFILE_DEBUG || r.GetArch() != factoryv1.Arch_ARCH_ARMV6L || r.GetPlatform() != factoryv1.Platform_PLATFORM_LINUX {
 		t.Fatalf("mint request: %v", r)
 	}
-	c := content(a)
-	if a.screen != screenBuild || !strings.Contains(c, "compiling node") || !strings.Contains(c, "linking node") || !strings.Contains(c, "succeeded") {
-		t.Fatalf("build page:\n%s", c)
+	c := plain(a)
+	if len(a.buildTabs) != 1 || a.active != firstBuildTab {
+		t.Fatalf("%d build tabs, active %d", len(a.buildTabs), a.active)
 	}
-	a, cmd = send(a, updateMsg{}, press("esc"))
-	a, _ = send(a, cmd())
-	if a.screen != screenHome || a.home.selected != "minted-node-id" {
-		t.Fatalf("screen %v, selected %q", a.screen, a.home.selected)
+	if !strings.Contains(c, "compiling node") || !strings.Contains(c, "linking node") || !strings.Contains(c, "succeeded") || !strings.Contains(c, "build minted-n") {
+		t.Fatalf("build tab:\n%s", c)
+	}
+	a, cmd = send(a, press("enter"))
+	if cmd == nil {
+		t.Fatal("enter on a succeeded build opens nothing")
+	}
+	a, _ = send(a, cmd(), updateMsg{})
+	if a.active != tabDashboard || a.home.selected != "minted-node-id" {
+		t.Fatalf("active %d, selected %q", a.active, a.home.selected)
 	}
 	if !strings.Contains(content(a), "waiting for first probe") {
 		t.Fatalf("no probe hint:\n%s", content(a))
@@ -114,8 +120,8 @@ func TestMintFactoryDown(t *testing.T) {
 	if a.overlay == nil || !strings.Contains(content(a), "unreachable") {
 		t.Fatalf("dialog should stay open with the error:\n%s", content(a))
 	}
-	if a.screen != screenHome {
-		t.Fatalf("screen %v", a.screen)
+	if a.active != tabDashboard || len(a.buildTabs) != 0 {
+		t.Fatalf("active %d, %d build tabs", a.active, len(a.buildTabs))
 	}
 }
 
@@ -132,13 +138,15 @@ func TestMintNotConfigured(t *testing.T) {
 	}
 	a, cmd := send(a, press("b")) // the list is a Monitor call
 	a = runAllCmds(a, cmd)
-	if a.screen != screenBuilds || !strings.Contains(content(a), "running") {
+	if a.active != tabBuildsList || !strings.Contains(content(a), "running") {
 		t.Fatalf("list:\n%s", content(a))
 	}
 	a, cmd = send(a, press("enter"))
 	a = runAllCmds(a, cmd)
-	if a.screen != screenBuild || a.build.following || !strings.Contains(content(a), "factory not configured") {
-		t.Fatalf("running build without factory:\n%s", content(a))
+	_, b := a.buildTab("job-run-1")
+	c := content(a)
+	if a.active != firstBuildTab || b == nil || !b.closable() || !strings.Contains(c, "factory not configured, cannot follow the log") || !strings.Contains(c, "running") {
+		t.Fatalf("running build without factory:\n%s", c)
 	}
 }
 
@@ -151,8 +159,8 @@ func TestMintEscWhileBusy(t *testing.T) {
 		t.Fatal("esc should close the busy dialog")
 	}
 	a, _ = send(a, mintDoneMsg{jobID: "late", nodeID: "late-node"})
-	if a.screen != screenHome {
-		t.Fatalf("a late mint result opened screen %v", a.screen)
+	if a.active != tabDashboard || len(a.buildTabs) != 0 {
+		t.Fatalf("a late mint result opened tab %d", a.active)
 	}
 }
 
@@ -171,27 +179,36 @@ func TestFailedBuildDoesNotSelect(t *testing.T) {
 	a, _ = send(a, press("m"))
 	a, cmd := send(a, press("enter"))
 	a = runAllCmds(a, cmd)
-	if a.build.state != "failed" {
-		t.Fatalf("state %q", a.build.state)
+	_, b := a.buildTab("job-1")
+	if b == nil || b.state != "failed" || !strings.Contains(plain(a), "✗ build minted-n") {
+		t.Fatalf("build tab:\n%s", content(a))
 	}
-	a, cmd = send(a, press("esc"))
-	a, _ = send(a, cmd())
-	if a.home.selected != before || a.pendingNode != "" {
-		t.Fatalf("failed build selected %q (pending %q)", a.home.selected, a.pendingNode)
+	if _, cmd = send(a, press("enter")); cmd != nil {
+		t.Fatal("enter on a failed build should open nothing")
+	}
+	a, _ = send(a, press("esc"), updateMsg{})
+	if len(a.buildTabs) != 0 || a.home.selected != before {
+		t.Fatalf("%d build tabs, selected %q", len(a.buildTabs), a.home.selected)
 	}
 }
 
 func TestReopenedJobIgnoresOldWatch(t *testing.T) {
 	a := newBuildApp(t, &buildEnv{}, &factorytest.Fake{}, nil)
-	open := openBuildMsg{jobID: "x", nodeID: "n1", state: "running", from: screenBuilds}
+	open := openBuildMsg{jobID: "x", nodeID: "n1", state: "running"}
 	a, _ = send(a, open)
-	old := a.build.gen
-	a, cmd := send(a, press("esc"))
-	a, _ = send(a, cmd(), open)
+	_, b := a.buildTab("x")
+	old := b.gen
+	a, _ = send(a, jobEventMsg{gen: old, jobID: "x", err: errors.New("reset")}, press("esc"))
+	if len(a.buildTabs) != 0 {
+		t.Fatal("the ended watch left the tab open")
+	}
+	a, _ = send(a, open)
+	_, b = a.buildTab("x")
 	ch := make(chan client.JobEvent)
-	a, _ = send(a, watchStartedMsg{gen: a.build.gen, jobID: "x", events: ch, wait: func() error { return nil }, cancel: func() {}})
+	a, _ = send(a, watchStartedMsg{gen: b.gen, jobID: "x", events: ch, wait: func() error { return nil }, cancel: func() {}})
 	a, _ = send(a, jobEventMsg{gen: old, jobID: "x"}) // the old stream ends
-	if !a.build.following || a.build.cancel == nil {
+	_, b = a.buildTab("x")
+	if !b.following || b.cancel == nil {
 		t.Fatal("the old watch's end stopped the new one")
 	}
 }
@@ -207,27 +224,111 @@ func TestBuildList(t *testing.T) {
 	a := newBuildApp(t, env, ff, builds)
 	a, cmd := send(a, press("b"))
 	a = runAllCmds(a, cmd)
-	if a.screen != screenBuilds || !strings.Contains(content(a), "failed") {
+	if a.active != tabBuildsList || !strings.Contains(content(a), "failed") {
 		t.Fatalf("list:\n%s", content(a))
 	}
 	a, cmd = send(a, press("enter"))
 	a = runAllCmds(a, cmd)
 	c := content(a)
-	if a.screen != screenBuild || !strings.Contains(c, "failed") || !strings.Contains(c, "compiler exploded") {
-		t.Fatalf("finished build page:\n%s", c)
+	if a.active != firstBuildTab || !strings.Contains(c, "failed") || !strings.Contains(c, "compiler exploded") {
+		t.Fatalf("finished build tab:\n%s", c)
 	}
-	if env.watch.Load() != 0 {
-		t.Fatal("WatchJob called for a finished build")
+	if env.watch.Load() != 1 {
+		t.Fatalf("WatchJob called %d times, want 1 (replay)", env.watch.Load())
 	}
-	a, cmd = send(a, press("esc"))
-	a, _ = send(a, cmd())
-	if a.screen != screenBuilds {
-		t.Fatalf("esc should return to the list, got %v", a.screen)
+	a, _ = send(a, press("esc"))
+	if a.active != tabBuildsList || len(a.buildTabs) != 0 {
+		t.Fatalf("esc should close the tab onto the list, active %d", a.active)
 	}
-	a, cmd = send(a, press("esc"))
-	a, _ = send(a, cmd())
-	if a.screen != screenHome {
-		t.Fatalf("esc should return home, got %v", a.screen)
+	a, _ = send(a, press("esc"))
+	if a.active != tabBuildsList {
+		t.Fatalf("esc on the list should do nothing, active %d", a.active)
+	}
+}
+
+func TestHiddenBuildTabKeepsFollowing(t *testing.T) {
+	a := newBuildApp(t, &buildEnv{}, &factorytest.Fake{}, nil)
+	a, _ = send(a, openBuildMsg{jobID: "j1", nodeID: "n1", state: "running"})
+	ch := make(chan client.JobEvent, 1)
+	_, b := a.buildTab("j1")
+	a, _ = send(a, watchStartedMsg{gen: b.gen, jobID: "j1", events: ch, wait: func() error { return nil }, cancel: func() {}})
+	a, _ = send(a, press("tab")) // to the Dashboard (wraps)
+	a, _ = send(a, jobEventMsg{gen: b.gen, jobID: "j1", ok: true, ev: client.JobEvent{Type: "log", Line: "still here"}})
+	_, b = a.buildTab("j1")
+	if !strings.Contains(b.view(), "still here") || a.active == firstBuildTab {
+		t.Fatal("hidden tab lost the event")
+	}
+}
+
+func TestRunningBuildTabRefusesClose(t *testing.T) {
+	a := newBuildApp(t, &buildEnv{}, &factorytest.Fake{}, nil)
+	a, _ = send(a, openBuildMsg{jobID: "j1", nodeID: "n1", state: "running"})
+	for _, k := range []string{"ctrl+w", "q", "esc"} {
+		a.flashText = ""
+		a, _ = send(a, press(k))
+		if len(a.buildTabs) != 1 || a.flashText != "build still running" {
+			t.Fatalf("%s: %d build tabs, flash %q", k, len(a.buildTabs), a.flashText)
+		}
+	}
+}
+
+func TestBrokenWatchTabCloses(t *testing.T) {
+	a := newBuildApp(t, &buildEnv{}, &factorytest.Fake{}, nil)
+	a, _ = send(a, openBuildMsg{jobID: "j1", nodeID: "n1", state: "running"})
+	_, b := a.buildTab("j1")
+	ch := make(chan client.JobEvent)
+	a, _ = send(a, watchStartedMsg{gen: b.gen, jobID: "j1", events: ch, wait: func() error { return nil }, cancel: func() {}})
+	a, _ = send(a, jobEventMsg{gen: b.gen, jobID: "j1", ok: false, err: errors.New("stream reset")})
+	if !strings.Contains(content(a), "stream reset") {
+		t.Fatalf("no watch error:\n%s", content(a))
+	}
+	a, _ = send(a, press("q"))
+	if len(a.buildTabs) != 0 || a.active != tabBuildsList {
+		t.Fatalf("%d build tabs, active %d", len(a.buildTabs), a.active)
+	}
+}
+
+func TestDuplicateJobFocusesTab(t *testing.T) {
+	a := newBuildApp(t, &buildEnv{}, &factorytest.Fake{}, nil)
+	open := openBuildMsg{jobID: "j1", nodeID: "n1", state: "running"}
+	a, cmd := send(a, open)
+	if cmd == nil {
+		t.Fatal("the first open starts no watch")
+	}
+	a.active = tabDashboard
+	a, cmd = send(a, open)
+	if len(a.buildTabs) != 1 || a.active != firstBuildTab || cmd != nil {
+		t.Fatalf("%d build tabs, active %d, cmd %v", len(a.buildTabs), a.active, cmd != nil)
+	}
+}
+
+func TestWatchNotFoundFallsBack(t *testing.T) {
+	ff := &factorytest.Fake{WatchFn: func(*factoryv1.WatchJobRequest, *connect.ServerStream[factoryv1.JobEvent]) error {
+		return connect.NewError(connect.CodeNotFound, errors.New("job not found"))
+	}}
+	ts := time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
+	builds := []*monitorv1.Build{{JobId: "job-gone", NodeId: "n1", State: "failed", StartedAt: ts, FinishedAt: ts, Error: "boom"}}
+	a := newBuildApp(t, &buildEnv{}, ff, builds)
+	a, cmd := send(a, press("b"))
+	a = runAllCmds(a, cmd)
+	a, cmd = send(a, press("enter"))
+	a = runAllCmds(a, cmd)
+	_, b := a.buildTab("job-gone")
+	c := content(a)
+	if b == nil || !b.closable() || !strings.Contains(c, "failed") || !strings.Contains(c, "boom") || !strings.Contains(c, "the factory no longer holds this job's log") {
+		t.Fatalf("fallback:\n%s", c)
+	}
+}
+
+func TestResizeReachesHiddenBuildTabs(t *testing.T) {
+	a := newBuildApp(t, &buildEnv{}, &factorytest.Fake{}, nil)
+	a, _ = send(a, openBuildMsg{jobID: "j1", nodeID: "n1"}, openBuildMsg{jobID: "j2", nodeID: "n1"})
+	a.active = tabDashboard
+	a, _ = send(a, tea.WindowSizeMsg{Width: 90, Height: 20})
+	for _, b := range a.buildTabs {
+		if b.width != 90 {
+			t.Fatalf("tab %s width %d", b.jobID, b.width)
+		}
 	}
 }
 
