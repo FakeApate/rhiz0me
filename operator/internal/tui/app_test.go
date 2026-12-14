@@ -744,12 +744,24 @@ func TestMouseOnStagedEditsAsks(t *testing.T) {
 
 func TestWheelOnEmptyTablesKeepsCursor(t *testing.T) {
 	a := mouseApp(t, 120, 30)
-	ev, bl := a.events.table.Cursor(), a.builds.table.Cursor()
-	for _, k := range []string{"E", "b"} {
-		a, _ = send(a, press(k))
-		a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelDown}, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelUp})
-	}
-	if a.events.table.Cursor() != ev || a.builds.table.Cursor() != bl {
-		t.Fatalf("events %d, builds %d", a.events.table.Cursor(), a.builds.table.Cursor())
+	a.events = newEvents() // a fresh empty table has its cursor at 0
+	a.events.resize(a.width, a.bodyHeight())
+	for _, c := range []struct {
+		tab int
+		cur func() int
+	}{
+		{tabEventsLog, func() int { return a.events.table.Cursor() }},
+		{tabBuildsList, func() int { return a.builds.table.Cursor() }},
+	} {
+		a.active = c.tab
+		if c.cur() != 0 {
+			t.Fatalf("tab %d: start cursor %d", c.tab, c.cur())
+		}
+		for _, b := range []tea.MouseButton{tea.MouseWheelDown, tea.MouseWheelUp} {
+			a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 6, Button: b})
+			if c.cur() != 0 {
+				t.Fatalf("tab %d: cursor %d after %v", c.tab, c.cur(), b)
+			}
+		}
 	}
 }
