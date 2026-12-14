@@ -100,9 +100,9 @@ and the building block view:
 
 | Seam | Protocol | Contract |
 |------|----------|----------|
-| `Operator` to `Factory` | Connect over HTTP, plaintext on a trusted network | [`contracts/proto/factory/v1`](contracts/proto/factory/v1/factory.proto) (`factory.v1`) |
-| `Operator` to `Monitor` | Connect over HTTP, plaintext on a trusted network | [`contracts/proto/monitor/v1`](contracts/proto/monitor/v1/monitor.proto) (`monitor.v1`) |
-| `Monitor` to `Factory` | Connect over HTTP, co-located | `factory.v1` |
+| `Operator` to `Factory` | Connect over mTLS (TLS 1.3, pinned Ed25519 keys) | [`contracts/proto/factory/v1`](contracts/proto/factory/v1/factory.proto) (`factory.v1`) |
+| `Operator` to `Monitor` | Connect over mTLS (TLS 1.3, pinned Ed25519 keys) | [`contracts/proto/monitor/v1`](contracts/proto/monitor/v1/monitor.proto) (`monitor.v1`) |
+| `Monitor` to `Factory` | Connect over mTLS (TLS 1.3, pinned Ed25519 keys) | `factory.v1` |
 | `Monitor` to `Node` | JSON over Tor | [`contracts/node-protocol/messages.schema.json`](contracts/node-protocol/messages.schema.json) |
 | Services to `Datastore` | SQL (Postgres or SQLite) | [`db/`](db/) and embedded SQLite migrations |
 

@@ -21,7 +21,7 @@ flowchart LR
 
 | Partner | Channel | Protocol |
 |---------|---------|----------|
-| `Operator` | Trusted private network; plaintext Connect. | Connect (HTTP) to the `Factory` and `Monitor` |
+| `Operator` | Private network; mTLS with pinned Ed25519 keys (ADR 0009). | Connect over TLS 1.3 to the `Factory` and `Monitor` |
 | `Node` | Tor network | JSON over Tor to the node's client-authed v3 onion service, egressing through the `Tor Client` |
 | Service client | Tor network, through the same client-authed onion service | Any TCP or HTTP stream on a mapped virtual port, proxied by the node |
 

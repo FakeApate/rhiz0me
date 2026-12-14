@@ -2,7 +2,8 @@
 
 The operator is one binary: the `operatorctl` CLI when given any argument, and a Bubble Tea v2
 terminal UI when given none (`operatorctl monitor watch` on a terminal opens it too). Both talk to the `Factory` over
-`factory.v1` and to the `Monitor` over `monitor.v1`, plaintext Connect inside the trusted private network.
+`factory.v1` and to the `Monitor` over `monitor.v1`, over mTLS with pinned Ed25519 keys. The binary is minted by `registry operators mint`,
+which embeds its identity and the service keys; a plain `go build` carries no identity and every command fails.
 
 The TUI is a console for one estate: a node list with per-node state, and per node the Ports,
 Inventory, Sysinfo, Health and Events tabs. Keys: `enter` opens a node, `esc` goes back, `tab`, `shift+tab` and `1`-`5` switch tabs, `/`
@@ -24,8 +25,8 @@ applies on the next launch, since the live clients are built once at startup.
 
 | Key (file) | Env | Default | Meaning |
 |---|---|---|---|
-| `factory_addr` | `RHIZ0ME_FACTORY_ADDR` | `http://127.0.0.1:8080` | `Factory` Connect address |
-| `monitor_addr` | `RHIZ0ME_MONITOR_ADDR` | `http://127.0.0.1:8090` | `Monitor` Connect address |
+| `factory_addr` | `RHIZ0ME_FACTORY_ADDR` | `https://127.0.0.1:8080` | `Factory` Connect address (minted default) |
+| `monitor_addr` | `RHIZ0ME_MONITOR_ADDR` | `https://127.0.0.1:8090` | `Monitor` Connect address (minted default) |
 | `rpc_timeout` | `RHIZ0ME_RPC_TIMEOUT` | `0s` (none) | deadline on unary RPCs; live streams are exempt |
 | `retry_backoff` | `RHIZ0ME_RETRY_BACKOFF` | `2s` | delay between live-stream reconnect attempts |
 | `stream_buffer` | `RHIZ0ME_STREAM_BUFFER` | `64` | server-stream delivery channel capacity |
