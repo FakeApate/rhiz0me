@@ -21,6 +21,7 @@ COPY gen/go.mod gen/go.sum ./gen/
 COPY services/go.mod services/go.sum ./services/
 RUN cd services && go mod download
 COPY gen/ ./gen/
+COPY mtls/ ./mtls/
 COPY services/ ./services/
 # One Go module builds the registry binary. `registry serve` runs the service and the
 # `registry nodes` subcommands drive in-process builds via the shared builder package,

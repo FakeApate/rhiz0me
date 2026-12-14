@@ -34,6 +34,7 @@ build-node: keys
 
 build-services:
     cd gen && go build ./...
+    cd mtls && go build ./...
     cd services && go build ./...
     cd operator && go build ./...
 
@@ -45,12 +46,15 @@ build-operator-cli:
 # Test
 # ---------------------------------------------------------------------------
 
-test: test-node test-services test-operator
+test: test-node test-mtls test-services test-operator
 
 test-node:
     cd node && cargo test
     cd node/keyfmt && cargo test --features mint
     cd node/credgen && cargo test
+
+test-mtls:
+    cd mtls && go test ./...
 
 test-services:
     cd services && go test ./...
@@ -80,9 +84,10 @@ lint-node: keys
     cd node/credgen && cargo clippy --all-targets -- -D warnings
 
 lint-go:
+    cd mtls && go vet ./...
     cd services && go vet ./...
     cd operator && go vet ./...
-    ./scripts/gofmt-check.sh services operator
+    ./scripts/gofmt-check.sh mtls services operator
 
 lint-proto:
     cd contracts/proto && buf lint
@@ -91,6 +96,7 @@ fmt:
     cd node && cargo fmt
     cd node/keyfmt && cargo fmt
     cd node/credgen && cargo fmt
+    cd mtls && go fmt ./...
     cd services && go fmt ./...
     cd operator && go fmt ./...
 
@@ -98,7 +104,7 @@ fmt-check:
     cd node && cargo fmt --check
     cd node/keyfmt && cargo fmt --check
     cd node/credgen && cargo fmt --check
-    ./scripts/gofmt-check.sh services operator
+    ./scripts/gofmt-check.sh mtls services operator
 
 # ---------------------------------------------------------------------------
 # Generated code
