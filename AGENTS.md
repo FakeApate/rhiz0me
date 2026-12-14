@@ -34,6 +34,9 @@ the short map for coding agents.
   runtime directory recreated on start.
 - **Integrity is hash-anchored.** The Trust DB certifies the manifest; the manifest certifies the
   binary by SHA-256. The binary carries no self-signature and the Monitor holds no signing key.
+- **Operator mTLS.** Every `Factory` and `Monitor` connection is TLS 1.3 with pinned Ed25519 keys.
+  No plaintext mode. Each private key is read only by its owner. Operators are minted offline by
+  the `Factory`, never by an RPC.
 - **Credential confinement.** Tor client-auth credentials go Factory -> vault -> Tor client,
   write-only then read-only. The Monitor never mounts that vault and never holds the credential.
 - **Tor is the only transport.** Every Monitor-to-node and node-to-node control flow uses the

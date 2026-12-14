@@ -31,6 +31,8 @@ confidentiality boundary. This is the supported deployment; the tunnel extends i
 operator and adds nothing to the in-host case.
 There is no WireGuard stub directory in the tree.
 
+ADR [0009](0009-operator-mtls-with-minted-identity.md) adds application-level mTLS above the tunnel.
+
 ## Considered alternatives
 
 - Exposing the services directly, or placing a gateway in front of them. Rejected: a single

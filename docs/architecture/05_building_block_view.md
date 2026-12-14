@@ -5,8 +5,8 @@
 ## Whitebox Overall System
 
 The system is one trusted host plus the operator's machine. The `Operator` drives everything
-through the `Operator Interface`, which reaches the host over Connect (HTTP/1.1 with Connect
-framing) on a trusted private network. On the host, the `Factory` builds and certifies node
+through the `Operator Interface`, which reaches the host over Connect on pinned mutual TLS 1.3
+([ADR 0009](../decisions/0009-operator-mtls-with-minted-identity.md)). On the host, the `Factory` builds and certifies node
 binaries, the `Monitor` mirrors the estate and pushes configuration, `Tor Client` makes the
 client-authed onion connections, and the `Datastore` holds shared state. The `Node` is external
 and appears in the [context view](03_context_and_scope.md).
@@ -46,16 +46,16 @@ flowchart LR
   TorClient -->|"JSON over Tor"| Node
 ```
 
-**Confidentiality boundary:** the private network that carries the operator seam. The compose stack binds both
-services to host loopback and assumes the operator binary runs on the host or inside that
-private network.
+**Confidentiality boundary:** pinned mutual TLS on every `Factory` and `Monitor` listener. Only a
+binary whose public key is listed (an operator minted by the `Factory`, or the `Monitor`) completes
+a handshake. The compose stack also binds both services to host loopback.
 
 ### Contained building blocks
 
 | Name | Responsibility |
 |------|----------------|
 | `Operator Interface` | One Go binary: `operatorctl` (CLI, with arguments) and a Bubble Tea v2 terminal UI (no arguments). Speaks Connect to the `Factory` (`factory.v1`) and the `Monitor` (`monitor.v1`) over one shared client package. |
-| `Factory` | Mints and certifies node binaries. Writes each node's Tor client-auth credential to the `Vault` (write-only). Records provisioning records and the audit trail in the `trust` DB. |
+| `Factory` | Mints and certifies node binaries, and mints operator binaries with an embedded identity (`registry operators mint`, offline CLI). Keeps the `operators` pin list. Writes each node's Tor client-auth credential to the `Vault` (write-only). Records provisioning records and the audit trail in the `trust` DB. |
 | `Monitor` | Mirrors the Factory roster, probes each node over Tor, reconciles desired config, mirrors Factory build summaries into the `config` DB, and serves `monitor.v1`. |
 | `Tor Client` | C Tor daemon. A watcher reads the client-auth credentials and revocation markers from the `Vault` (read-only), loads every credential without a marker over the control socket, and Tor exposes a SOCKS5 proxy to the `Monitor`. |
 | `Vault` | Holds each node's Tor client-auth credential. One-way deposit: `Factory` write-only, `Tor Client` read-only. The `Monitor` does not mount it. |
@@ -65,9 +65,9 @@ private network.
 
 | Seam | Protocol |
 |------|----------|
-| `Operator Interface` to `Factory` | Connect, `factory.v1` |
-| `Operator Interface` to `Monitor` | Connect, `monitor.v1` |
-| `Monitor` to `Factory` | Connect, `factory.v1` (roster and jobs) |
+| `Operator Interface` to `Factory` | Connect, `factory.v1`, over pinned mTLS |
+| `Operator Interface` to `Monitor` | Connect, `monitor.v1`, over pinned mTLS |
+| `Monitor` to `Factory` | Connect, `factory.v1` (roster and jobs), over pinned mTLS |
 | `Factory`, `Monitor` to `Datastore` | SQL (`trust` and `config` databases) |
 | `Factory` to `Vault` | create-only files: `<id>.auth_private` at mint, `<id>.revoked` at revoke |
 | `Vault` to `Tor Client` | read-only file read |

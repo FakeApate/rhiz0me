@@ -16,3 +16,4 @@ summarizes the strategy these decisions form.
 | [0006](../decisions/0006-write-only-credential-deposit.md) | Write-only credential deposit | accepted |
 | [0007](../decisions/0007-remote-operator-over-wireguard.md) | Remote operator over WireGuard, co-located host | deferred |
 | [0008](../decisions/0008-durable-build-history-mirror.md) | Durable build history mirror | accepted |
+| [0009](../decisions/0009-operator-mtls-with-minted-identity.md) | Operator mTLS with a Factory-minted identity | accepted |
