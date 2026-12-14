@@ -95,9 +95,13 @@ func (a *app) wheel(x, y, d int) tea.Cmd {
 	}
 	switch {
 	case a.active == tabEventsLog:
-		a.events.table.MoveDown(d) // a negative d moves up
+		if len(a.events.table.Rows()) > 0 { // an empty table would park the cursor at -1
+			a.events.table.MoveDown(d) // a negative d moves up
+		}
 	case a.active == tabBuildsList:
-		a.builds.table.MoveDown(d)
+		if len(a.builds.table.Rows()) > 0 {
+			a.builds.table.MoveDown(d)
+		}
 	case a.active >= firstBuildTab:
 		a.buildTabs[a.active-firstBuildTab].vp.ScrollDown(d)
 	case a.active == tabDashboard && a.home.inList(x, listW, wide):
@@ -111,10 +115,10 @@ func (a *app) wheel(x, y, d int) tea.Cmd {
 // selectRow moves the list cursor to row. Leaving a node with staged edits asks first.
 func (a *app) selectRow(row int) tea.Cmd {
 	h := &a.home
-	row = max(min(row, len(h.nodes)-1), 0)
 	if len(h.nodes) == 0 {
 		return nil
 	}
+	row = max(min(row, len(h.nodes)-1), 0)
 	if n := h.detail.stagedCount(); n > 0 && h.nodes[row].ID != h.selected {
 		return confirm(fmt.Sprintf("discard %d unsent changes?", n), func() tea.Msg { return selectRowMsg{row: row} })
 	}
@@ -154,7 +158,8 @@ func tableRow(t table.Model, line int) (int, bool) {
 }
 
 // firstVisible is the table's scroll offset, which it does not expose: it re-renders a
-// copy with a marker on the selected row and reads the cursor's line.
+// copy with a marker on the selected row and reads the cursor's line. It relies on the
+// Selected style emitting reverse video and falls back to 0 when no line carries it.
 func firstVisible(t table.Model) int {
 	st := tableStyles(true)
 	st.Selected = lipgloss.NewStyle().Reverse(true)

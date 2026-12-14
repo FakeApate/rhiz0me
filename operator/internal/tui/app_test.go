@@ -741,3 +741,15 @@ func TestMouseOnStagedEditsAsks(t *testing.T) {
 		t.Fatalf("overlay %v, selected %q", a.overlay, a.home.selected)
 	}
 }
+
+func TestWheelOnEmptyTablesKeepsCursor(t *testing.T) {
+	a := mouseApp(t, 120, 30)
+	ev, bl := a.events.table.Cursor(), a.builds.table.Cursor()
+	for _, k := range []string{"E", "b"} {
+		a, _ = send(a, press(k))
+		a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelDown}, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelUp})
+	}
+	if a.events.table.Cursor() != ev || a.builds.table.Cursor() != bl {
+		t.Fatalf("events %d, builds %d", a.events.table.Cursor(), a.builds.table.Cursor())
+	}
+}
