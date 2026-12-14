@@ -16,6 +16,7 @@ import (
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/console"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 // editEnv is a fake Monitor holding one config per node; a push stores it as desired
@@ -69,7 +70,7 @@ func newEditApp(t *testing.T, ids ...string) (app, *editEnv, *console.Core) {
 			return ctx.Err()
 		},
 	})
-	core := console.New(client.NewMonitor(addr))
+	core := console.New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go core.Run(ctx)

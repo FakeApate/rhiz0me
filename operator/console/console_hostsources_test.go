@@ -9,6 +9,7 @@ import (
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 // A refresh stores the live sysinfo from the same GetSysInfo response in the node view.
@@ -27,7 +28,7 @@ func TestRefreshHostSourcesStoresLiveSysInfo(t *testing.T) {
 			}, nil
 		},
 	})
-	c := New(client.NewMonitor(addr))
+	c := New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go c.Run(ctx)

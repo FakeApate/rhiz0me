@@ -37,11 +37,11 @@ func writeConfig(t *testing.T, dir, body string) {
 
 func TestDefaults(t *testing.T) {
 	d := Defaults()
-	if d.FactoryAddr != "http://127.0.0.1:8080" {
-		t.Errorf("FactoryAddr = %q, want http://127.0.0.1:8080", d.FactoryAddr)
+	if d.FactoryAddr != "https://127.0.0.1:8080" {
+		t.Errorf("FactoryAddr = %q, want https://127.0.0.1:8080", d.FactoryAddr)
 	}
-	if d.MonitorAddr != "http://127.0.0.1:8090" {
-		t.Errorf("MonitorAddr = %q, want http://127.0.0.1:8090", d.MonitorAddr)
+	if d.MonitorAddr != "https://127.0.0.1:8090" {
+		t.Errorf("MonitorAddr = %q, want https://127.0.0.1:8090", d.MonitorAddr)
 	}
 	if d.RPCTimeout != 0 {
 		t.Errorf("RPCTimeout = %v, want 0 (no deadline)", d.RPCTimeout)
@@ -133,5 +133,21 @@ func TestLoadIgnoresRemovedGUIKeys(t *testing.T) {
 	writeConfig(t, dir, `{"monitor_addr":"http://m:1","theme":"x","window_width":1,"session_columns":"[]"}`)
 	if got := Load().MonitorAddr; got != "http://m:1" {
 		t.Errorf("MonitorAddr = %q, want http://m:1", got)
+	}
+}
+
+func TestValidateRejectsHTTP(t *testing.T) {
+	c := Defaults()
+	c.FactoryAddr = "http://127.0.0.1:8080"
+	if err := c.Validate(); err == nil || err.Error() != "factory_addr must be https://, got http://127.0.0.1:8080" {
+		t.Fatalf("Validate() = %v", err)
+	}
+	c = Defaults()
+	c.MonitorAddr = "ws://x"
+	if err := c.Validate(); err == nil || err.Error() != "monitor_addr must be https://, got ws://x" {
+		t.Fatalf("Validate() = %v", err)
+	}
+	if err := Defaults().Validate(); err != nil {
+		t.Fatalf("defaults must validate: %v", err)
 	}
 }

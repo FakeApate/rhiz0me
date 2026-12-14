@@ -9,6 +9,7 @@ import (
 
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/internal/config"
+	"github.com/fakeapate/rhiz0me/operator/internal/identity"
 )
 
 // options holds the persistent flags shared by every subcommand, plus the resolved
@@ -18,16 +19,20 @@ type options struct {
 	monitorAddr string
 	json        bool
 	cfg         config.Config
+	id          identity.Identity
 }
 
+// loadIdentity is a variable so tests can supply an identity without compiling one in.
+var loadIdentity = identity.Load
+
 func (o *options) client() *client.Client {
-	return client.New(o.addr,
+	return client.New(o.addr, o.id,
 		client.WithStreamBuffer(o.cfg.StreamBuffer),
 		client.WithTimeout(o.cfg.RPCTimeout))
 }
 
 func (o *options) monitorClient() *client.MonitorClient {
-	return client.NewMonitor(o.monitorAddr,
+	return client.NewMonitor(o.monitorAddr, o.id,
 		client.WithStreamBuffer(o.cfg.StreamBuffer),
 		client.WithTimeout(o.cfg.RPCTimeout))
 }
@@ -44,6 +49,17 @@ func NewRootCommand() *cobra.Command {
 		Short:        "Rhiz0me operator: command and control for the Factory and Monitor",
 		SilenceUsage: true, // a runtime error is not a usage error
 		Args:         cobra.NoArgs,
+		// Runs for every subcommand and the bare TUI path before any client is built.
+		PersistentPreRunE: func(*cobra.Command, []string) error {
+			c := opts.cfg
+			c.FactoryAddr, c.MonitorAddr = opts.addr, opts.monitorAddr
+			if err := c.Validate(); err != nil {
+				return err
+			}
+			id, err := loadIdentity()
+			opts.id = id
+			return err
+		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if opts.json || !isInteractive(cmd.OutOrStdout()) {
 				return cmd.Help()

@@ -15,6 +15,7 @@ import (
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/console"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func waitFor(t *testing.T, cond func() bool) {
@@ -91,7 +92,7 @@ func startCore(t *testing.T, ids ...string) *console.Core {
 			return ctx.Err()
 		},
 	})
-	core := console.New(client.NewMonitor(addr))
+	core := console.New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go core.Run(ctx)
@@ -100,7 +101,7 @@ func startCore(t *testing.T, ids ...string) *console.Core {
 }
 
 func TestAppStartsWithMonitorDown(t *testing.T) {
-	core := console.New(client.NewMonitor("http://127.0.0.1:1"))
+	core := console.New(client.NewMonitor("https://127.0.0.1:1", mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -141,7 +142,7 @@ func TestStaleListWhenDisconnected(t *testing.T) {
 			}
 		},
 	})
-	core := console.New(client.NewMonitor(addr), console.WithRetryBackoff(time.Hour))
+	core := console.New(client.NewMonitor(addr, mtlstest.ID), console.WithRetryBackoff(time.Hour))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -252,7 +253,7 @@ func TestNonKeyMessagesReachHome(t *testing.T) {
 }
 
 func TestOverlayReturningOtherModelCloses(t *testing.T) {
-	a := newApp(Deps{Core: console.New(client.NewMonitor("http://127.0.0.1:1"))})
+	a := newApp(Deps{Core: console.New(client.NewMonitor("https://127.0.0.1:1", mtlstest.ID))})
 	a = a.withOverlay(badOverlay{})
 	a, _ = send(a, press("x"))
 	if a.overlay != nil {
@@ -331,7 +332,7 @@ func TestHelpOverlayOpensAndCloses(t *testing.T) {
 }
 
 func TestFlashClearsAfterTimeout(t *testing.T) {
-	a := newApp(Deps{Core: console.New(client.NewMonitor("http://127.0.0.1:1"))})
+	a := newApp(Deps{Core: console.New(client.NewMonitor("https://127.0.0.1:1", mtlstest.ID))})
 	a, _ = send(a, tea.WindowSizeMsg{Width: 120, Height: 30})
 	cmd := a.flash("push failed", true)
 	if !strings.Contains(content(a), "push failed") {
@@ -364,7 +365,7 @@ func TestStatusBarFactory(t *testing.T) {
 }
 
 func TestConnectingBeforeFirstAttempt(t *testing.T) {
-	core := console.New(client.NewMonitor("http://127.0.0.1:1")) // never started
+	core := console.New(client.NewMonitor("https://127.0.0.1:1", mtlstest.ID)) // never started
 	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30})
 	c := content(a)
 	if !strings.Contains(c, "connecting") || strings.Contains(c, "unreachable") || strings.Contains(c, "(stale)") {

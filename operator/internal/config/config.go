@@ -11,11 +11,15 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
+
+	"github.com/fakeapate/rhiz0me/operator/internal/identity"
 )
 
 // Config is the operator's resolved runtime configuration. Every field is comparable,
@@ -33,13 +37,30 @@ type Config struct {
 // field. They preserve the operator's historical hardcoded behaviour.
 func Defaults() Config {
 	return Config{
-		FactoryAddr:  "http://127.0.0.1:8080",
-		MonitorAddr:  "http://127.0.0.1:8090",
+		FactoryAddr:  addrOr(identity.FactoryAddr(), "https://127.0.0.1:8080"),
+		MonitorAddr:  addrOr(identity.MonitorAddr(), "https://127.0.0.1:8090"),
 		RPCTimeout:   0,
 		RetryBackoff: 2 * time.Second,
 		StreamBuffer: 64,
 		EventCap:     200,
 	}
+}
+
+func addrOr(minted, fallback string) string {
+	if minted != "" {
+		return minted
+	}
+	return fallback
+}
+
+// Validate rejects any address that is not https://; there is no plaintext mode.
+func (c Config) Validate() error {
+	for _, a := range []struct{ name, addr string }{{"factory_addr", c.FactoryAddr}, {"monitor_addr", c.MonitorAddr}} {
+		if !strings.HasPrefix(a.addr, "https://") {
+			return fmt.Errorf("%s must be https://, got %s", a.name, a.addr)
+		}
+	}
+	return nil
 }
 
 // Path is the config file location: os.UserConfigDir()/rhiz0me/operator.json.

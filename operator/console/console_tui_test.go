@@ -12,6 +12,7 @@ import (
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func TestNodeViewCarriesMgmtPortAndManifest(t *testing.T) {
@@ -22,7 +23,7 @@ func TestNodeViewCarriesMgmtPortAndManifest(t *testing.T) {
 			}}}, nil
 		},
 	})
-	core := New(client.NewMonitor(addr))
+	core := New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -57,7 +58,7 @@ func TestCoreSeedsEventHistory(t *testing.T) {
 			return ctx.Err()
 		},
 	})
-	core := New(client.NewMonitor(addr), WithEventCap(4))
+	core := New(client.NewMonitor(addr, mtlstest.ID), WithEventCap(4))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -87,7 +88,7 @@ func TestCorePollsSyncStatus(t *testing.T) {
 			return &monitorv1.GetSyncStatusResponse{FactoryConfigured: true, LastSyncedAt: at}, nil
 		},
 	})
-	core := New(client.NewMonitor(addr), WithSyncInterval(20*time.Millisecond))
+	core := New(client.NewMonitor(addr, mtlstest.ID), WithSyncInterval(20*time.Millisecond))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -109,7 +110,7 @@ func TestFocusRefreshesNode(t *testing.T) {
 			return &monitorv1.GetNodeResponse{Node: n}, nil
 		},
 	})
-	core := New(client.NewMonitor(addr), WithFocusInterval(20*time.Millisecond))
+	core := New(client.NewMonitor(addr, mtlstest.ID), WithFocusInterval(20*time.Millisecond))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -138,7 +139,7 @@ func TestRefreshHostSourcesKeepsOldOnError(t *testing.T) {
 			return nil, connect.NewError(connect.CodeUnavailable, nil)
 		},
 	})
-	core := New(client.NewMonitor(addr))
+	core := New(client.NewMonitor(addr, mtlstest.ID))
 	ctx := context.Background()
 	if _, ok := core.HostSourcesFor("n1"); ok {
 		t.Fatal("cache present before any fetch")
@@ -172,7 +173,7 @@ func TestEventsSeedAgainAfterFirstWatchFrame(t *testing.T) {
 			return ctx.Err()
 		},
 	})
-	core := New(client.NewMonitor(addr))
+	core := New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -191,7 +192,7 @@ func TestFocusDoesNotResurrectRemovedNode(t *testing.T) {
 			return &monitorv1.GetNodeResponse{Node: &monitorv1.Node{Record: &factoryv1.ProvisioningRecord{Id: "n1"}}}, nil
 		},
 	})
-	core := New(client.NewMonitor(addr), WithFocusInterval(20*time.Millisecond))
+	core := New(client.NewMonitor(addr, mtlstest.ID), WithFocusInterval(20*time.Millisecond))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)

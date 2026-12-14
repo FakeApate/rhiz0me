@@ -33,21 +33,21 @@ func TestMonitorConfigSetPending(t *testing.T) {
 }
 
 func TestMonitorConfigSetReservedPortRejected(t *testing.T) {
-	_, err := runErr(t, "monitor", "config", "set", "n1", "--port", "80=127.0.0.1:8080", "--monitor-addr", "http://127.0.0.1:1")
+	_, err := runErr(t, "monitor", "config", "set", "n1", "--port", "80=127.0.0.1:8080", "--monitor-addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "80") {
 		t.Fatalf("want reserved-port rejection before the call, got %v", err)
 	}
 }
 
 func TestMonitorConfigSetNeedsFlags(t *testing.T) {
-	_, err := runErr(t, "monitor", "config", "set", "n1", "--monitor-addr", "http://127.0.0.1:1")
+	_, err := runErr(t, "monitor", "config", "set", "n1", "--monitor-addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "--clear") {
 		t.Fatalf("empty set must require --port/--inventory or --clear, got %v", err)
 	}
 }
 
 func TestMonitorConfigSetClearRejectsFlags(t *testing.T) {
-	_, err := runErr(t, "monitor", "config", "set", "n1", "--clear", "--port", "8443=127.0.0.1:443", "--monitor-addr", "http://127.0.0.1:1")
+	_, err := runErr(t, "monitor", "config", "set", "n1", "--clear", "--port", "8443=127.0.0.1:443", "--monitor-addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "--clear") {
 		t.Fatalf("--clear with --port must be rejected before the call, got %v", err)
 	}

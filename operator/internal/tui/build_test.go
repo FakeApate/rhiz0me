@@ -17,6 +17,7 @@ import (
 	"github.com/fakeapate/rhiz0me/operator/console"
 	"github.com/fakeapate/rhiz0me/operator/internal/factorytest"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 // buildEnv records what the fake Factory saw. The roster already holds the node the
@@ -48,7 +49,7 @@ func newBuildApp(t *testing.T, env *buildEnv, ff *factorytest.Fake, builds []*mo
 			return ctx.Err()
 		},
 	})
-	m := client.NewMonitor(mon)
+	m := client.NewMonitor(mon, mtlstest.ID)
 	core := console.New(m)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -57,7 +58,7 @@ func newBuildApp(t *testing.T, env *buildEnv, ff *factorytest.Fake, builds []*mo
 		s := core.Snapshot()
 		return s.Connected && s.FactoryConfigured == !env.noFactory.Load() && len(s.Nodes) == 2
 	})
-	d := Deps{Core: core, Monitor: m, Factory: client.New(factorytest.Start(t, ff))}
+	d := Deps{Core: core, Monitor: m, Factory: client.New(factorytest.Start(t, ff), mtlstest.ID)}
 	a, _ := send(newApp(d), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{}, press("esc"))
 	return a
 }

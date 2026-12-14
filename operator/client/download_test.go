@@ -14,6 +14,7 @@ import (
 
 	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
 	"github.com/fakeapate/rhiz0me/operator/internal/factorytest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func shaHex(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
@@ -28,7 +29,7 @@ func serve(t *testing.T, bin, manifest []byte) *Client {
 			return s.Send(&factoryv1.ArtifactChunk{Data: bin})
 		},
 	})
-	return New(addr)
+	return New(addr, mtlstest.ID)
 }
 
 func manifestFor(bin []byte) []byte { return []byte(`{"binary_sha256":"` + shaHex(bin) + `"}`) }
@@ -102,7 +103,7 @@ func TestDownloadVerifiedStreamError(t *testing.T) {
 		},
 	})
 	dir := t.TempDir()
-	if _, _, err := New(addr).DownloadVerified(context.Background(), "id", "x", dir); err == nil {
+	if _, _, err := New(addr, mtlstest.ID).DownloadVerified(context.Background(), "id", "x", dir); err == nil {
 		t.Fatal("want error")
 	}
 	if n := names(t, dir); len(n) != 0 {

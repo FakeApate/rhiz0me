@@ -21,6 +21,7 @@ import (
 	"github.com/fakeapate/rhiz0me/operator/console"
 	"github.com/fakeapate/rhiz0me/operator/internal/factorytest"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 const actionNodeID = "0123456789abcdef"
@@ -45,13 +46,13 @@ func newActionApp(t *testing.T, manifestSum string, ff *factorytest.Fake) app {
 			return ctx.Err()
 		},
 	})
-	m := client.NewMonitor(mon)
+	m := client.NewMonitor(mon, mtlstest.ID)
 	core := console.New(m)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go core.Run(ctx)
 	waitFor(t, func() bool { s := core.Snapshot(); return s.Connected && len(s.Nodes) == 2 })
-	d := Deps{Core: core, Monitor: m, Factory: client.New(factorytest.Start(t, ff))}
+	d := Deps{Core: core, Monitor: m, Factory: client.New(factorytest.Start(t, ff), mtlstest.ID)}
 	a, _ := send(newApp(d), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
 	return a
 }

@@ -39,3 +39,7 @@ require (
 )
 
 replace github.com/fakeapate/rhiz0me/gen => ../gen
+
+require github.com/fakeapate/rhiz0me/mtls v0.0.0
+
+replace github.com/fakeapate/rhiz0me/mtls => ../mtls

@@ -10,6 +10,7 @@ import (
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func rosterSnapshot(nodes ...*monitorv1.Node) *monitorv1.WatchRosterResponse {
@@ -58,7 +59,7 @@ func TestRosterFlipsLifecycleLive(t *testing.T) {
 			return ctx.Err()
 		},
 	})
-	core := New(client.NewMonitor(addr))
+	core := New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
