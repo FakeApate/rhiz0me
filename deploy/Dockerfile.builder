@@ -79,7 +79,8 @@ RUN (cd /src/node && cargo fetch) || true; chown -R app:app /src
 # Pre-create the mountpoints owned by `app`: a fresh named volume inherits the
 # ownership of the image path it mounts over, so this is what lets the non-root
 # builder write the artifacts/trust db and the vault credential.
-RUN mkdir -p /artifacts /trust /vault && chown -R app:app /artifacts /trust /vault
+RUN mkdir -p /artifacts /trust /vault /factory-key /factory-pub /monitor-pub \
+ && chown -R app:app /artifacts /trust /vault /factory-key /factory-pub /monitor-pub
 EXPOSE 8080
 
 # The registry drives builds in-process, so it only needs credgen + the node Cargo.toml.

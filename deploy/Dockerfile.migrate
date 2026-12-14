@@ -4,9 +4,11 @@
 FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY gen/go.mod gen/go.sum ./gen/
+COPY mtls/go.mod mtls/go.sum* ./mtls/
 COPY services/go.mod services/go.sum ./services/
 RUN cd services && go mod download
 COPY gen/ ./gen/
+COPY mtls/ ./mtls/
 COPY services/ ./services/
 RUN cd services && CGO_ENABLED=0 go build -trimpath -o /out/rhiz0me-migrate ./cmd/migrate
 

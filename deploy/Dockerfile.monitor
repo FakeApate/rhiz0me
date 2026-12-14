@@ -17,8 +17,13 @@ COPY gen/ ./gen/
 COPY mtls/ ./mtls/
 COPY services/ ./services/
 RUN cd services && CGO_ENABLED=0 go build -trimpath -o /out/monitor ./monitor/cmd/monitor
+# Distroless has no shell: create the key mountpoints here so fresh volumes inherit nonroot ownership.
+RUN mkdir -p /out/monitor-key /out/monitor-pub /out/factory-pub
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/monitor /usr/local/bin/monitor
+COPY --from=build --chown=nonroot:nonroot /out/monitor-key /monitor-key
+COPY --from=build --chown=nonroot:nonroot /out/monitor-pub /monitor-pub
+COPY --from=build --chown=nonroot:nonroot /out/factory-pub /factory-pub
 EXPOSE 8090
 ENTRYPOINT ["/usr/local/bin/monitor"]

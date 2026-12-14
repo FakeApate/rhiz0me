@@ -206,6 +206,8 @@ mint-operator name arch="amd64":
     {{runtime}} exec builder registry operators mint --name {{name}} --arch {{arch}} --out /artifacts/operators
     {{runtime}} cp builder:/artifacts/operators/operatorctl-{{name}}-linux-{{arch}} ./operatorctl-{{name}}-linux-{{arch}}
     {{runtime}} cp builder:/artifacts/operators/operatorctl-{{name}}-linux-{{arch}}.sha256 ./operatorctl-{{name}}-linux-{{arch}}.sha256
+    chmod 0700 ./operatorctl-{{name}}-linux-{{arch}}
+    {{runtime}} exec builder rm -f /artifacts/operators/operatorctl-{{name}}-linux-{{arch}} /artifacts/operators/operatorctl-{{name}}-linux-{{arch}}.sha256
 
 stack-down:
     {{compose}} down
