@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -167,6 +168,15 @@ func mintOperator(ctx context.Context, a operatorAuditor, cfg Config, o mintOpti
 // rewriteOperators applies edit to the pin lines and replaces the file atomically; the
 // Factory and Monitor re-read it constantly, so it is never truncated in place.
 func rewriteOperators(path string, edit func([]string) ([]string, bool)) error {
+	// An exclusive lock serializes concurrent mint and revoke so neither loses the other's edit.
+	lock, err := os.OpenFile(filepath.Join(filepath.Dir(path), "operators.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close() // closing releases the flock
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		return err
+	}
 	var lines []string
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

@@ -4,12 +4,15 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/tls"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/fakeapate/rhiz0me/gen/factory/v1/factoryv1connect"
@@ -123,5 +126,37 @@ func TestRequireHTTPS(t *testing.T) {
 	}
 	if err := requireHTTPS("https://factory:8080"); err != nil {
 		t.Errorf("https:// rejected: %v", err)
+	}
+}
+
+// A peer that finishes the handshake and then sends nothing is dropped, so a connection that
+// handshook before its key was revoked cannot idle untracked and later send a request.
+func TestServeDropsIdleHandshookConnection(t *testing.T) {
+	dir := t.TempDir()
+	op, key := newKey(t), newKey(t)
+	writeAtomic(t, filepath.Join(dir, "operators"), mtls.FormatPin("alice", pub(op))+"\n")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- serve(ctx, ln, http.NewServeMux(), key, operatorsAllowed(dir)) }()
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
+	ccfg, err := mtls.ClientConfig(op, "monitor", func() (ed25519.PublicKey, error) { return pub(key), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := tls.Dial("tcp", ln.Addr().String(), ccfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetReadDeadline(time.Now().Add(6 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("idle connection not closed within 6s: %v", err)
 	}
 }

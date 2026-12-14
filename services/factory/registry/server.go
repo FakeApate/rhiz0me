@@ -72,7 +72,7 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, key ed255
 		return err
 	}
 	guard := mtls.NewGuard(allowed, log.Printf)
-	httpSrv := &http.Server{Handler: handler, TLSConfig: tlsCfg, ConnState: guard.ConnState}
+	httpSrv := &http.Server{Handler: handler, TLSConfig: tlsCfg, ConnState: guard.ConnState, ReadHeaderTimeout: 5 * time.Second}
 	go guard.Run(ctx, 5*time.Second)
 	go func() {
 		<-ctx.Done()

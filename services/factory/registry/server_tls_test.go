@@ -5,6 +5,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/tls"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -158,5 +160,30 @@ func TestRunServeWritesFactoryPub(t *testing.T) {
 	}
 	if !bytes.Equal(pins["factory"], key.Public().(ed25519.PublicKey)) {
 		t.Error("factory.pub does not match the key")
+	}
+}
+
+// A peer that finishes the handshake and then sends nothing is dropped, so a connection that
+// handshook before its key was revoked cannot idle untracked and later send a request.
+func TestServeDropsIdleHandshookConnection(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{PubDir: dir, MonitorPub: filepath.Join(dir, "monitor.pub")}
+	op := newKey(t)
+	writeAtomic(t, operatorsPath(cfg), mtls.FormatPin("alice", op.Public().(ed25519.PublicKey))+"\n")
+	addr, fk := startTLS(t, cfg)
+	ccfg, err := mtls.ClientConfig(op, "factory", func() (ed25519.PublicKey, error) {
+		return fk.Public().(ed25519.PublicKey), nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := tls.Dial("tcp", addr, ccfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	c.SetReadDeadline(time.Now().Add(6 * time.Second))
+	if _, err := c.Read(make([]byte, 1)); err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("idle connection not closed within 6s: %v", err)
 	}
 }

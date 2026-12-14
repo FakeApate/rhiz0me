@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/fakeapate/rhiz0me/mtls"
@@ -255,5 +257,29 @@ func TestMintRejectsPlainHTTP(t *testing.T) {
 	e.opts.MonitorAddr = "http://m:2"
 	if err := e.mint(t); err == nil || e.runs != 0 {
 		t.Fatalf("err %v runs %d", err, e.runs)
+	}
+}
+
+func TestRewriteOperatorsConcurrentEditsAllLand(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "operators")
+	const n = 20
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			line := fmt.Sprintf("op%d key", i)
+			if err := rewriteOperators(path, func(l []string) ([]string, bool) { return append(l, line), true }); err != nil {
+				t.Error(err)
+			}
+		}()
+	}
+	wg.Wait()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(strings.Fields(string(b))) / 2; got != n {
+		t.Fatalf("%d of %d concurrent edits landed", got, n)
 	}
 }
