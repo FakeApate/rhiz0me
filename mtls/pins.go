@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"log"
 	"os"
 	"strings"
 )
@@ -49,7 +50,7 @@ func ParsePins(r io.Reader, logf func(string, ...any)) Pins {
 }
 
 // ReadPins merges the pin files in order; a missing file counts as empty. Earlier files win
-// on duplicate names. Bad lines are skipped silently here; callers that need logs use ParsePins.
+// on duplicate names. Bad lines are logged and skipped.
 func ReadPins(paths ...string) (Pins, error) {
 	out := Pins{}
 	for _, p := range paths {
@@ -60,7 +61,7 @@ func ReadPins(paths ...string) (Pins, error) {
 		if err != nil {
 			return nil, err
 		}
-		pins := ParsePins(f, func(string, ...any) {})
+		pins := ParsePins(f, log.Printf)
 		f.Close()
 		for k, v := range pins {
 			if _, ok := out[k]; !ok {

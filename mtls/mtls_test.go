@@ -5,6 +5,8 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -141,7 +143,7 @@ func TestHandshake(t *testing.T) {
 		if _, err := c.Write([]byte("x")); err != nil {
 			return nil, err
 		}
-		if _, err := c.Read(make([]byte, 1)); err != nil && err.Error() != "EOF" {
+		if _, err := c.Read(make([]byte, 1)); err != nil && !errors.Is(err, io.EOF) {
 			return nil, err
 		}
 		cs := c.ConnectionState()
@@ -188,5 +190,64 @@ func TestHandshake(t *testing.T) {
 	f.Close()
 	if _, err := dial(client(unlisted, pubOf(serverKey))); err != nil {
 		t.Fatalf("newly pinned client rejected: %v", err)
+	}
+}
+
+func TestRevocationBeatsSessionResumption(t *testing.T) {
+	pinFile := filepath.Join(t.TempDir(), "operators")
+	serverKey, clientKey := newKey(t), newKey(t)
+	if err := os.WriteFile(pinFile, []byte(FormatPin("op", pubOf(clientKey))+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scfg, err := ServerConfig(serverKey, func() (Pins, error) { return ReadPins(pinFile) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", scfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer c.Close()
+				c.Read(make([]byte, 1))
+				c.Write([]byte("y"))
+			}()
+		}
+	}()
+	ccfg, err := ClientConfig(clientKey, "localhost", func() (ed25519.PublicKey, error) { return pubOf(serverKey), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ccfg.ClientSessionCache = tls.NewLRUClientSessionCache(4)
+	dial := func() error {
+		c, err := tls.Dial("tcp", ln.Addr().String(), ccfg)
+		if err != nil {
+			return err
+		}
+		defer c.Close()
+		if _, err := c.Write([]byte("x")); err != nil {
+			return err
+		}
+		_, err = c.Read(make([]byte, 1)) // also consumes the session ticket
+		return err
+	}
+	if err := dial(); err != nil {
+		t.Fatal(err)
+	}
+	if err := dial(); err != nil { // second dial resumes
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pinFile, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := dial(); err == nil {
+		t.Fatal("revoked client resumed a session")
 	}
 }

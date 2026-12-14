@@ -27,15 +27,11 @@ func carrier(key ed25519.PrivateKey) (tls.Certificate, error) {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
 }
 
-func peerKey(rawCerts [][]byte) (ed25519.PublicKey, error) {
-	if len(rawCerts) == 0 {
+func peerKey(cs tls.ConnectionState) (ed25519.PublicKey, error) {
+	if len(cs.PeerCertificates) == 0 {
 		return nil, errors.New("mtls: no peer certificate")
 	}
-	c, err := x509.ParseCertificate(rawCerts[0])
-	if err != nil {
-		return nil, err
-	}
-	pub, ok := c.PublicKey.(ed25519.PublicKey)
+	pub, ok := cs.PeerCertificates[0].PublicKey.(ed25519.PublicKey)
 	if !ok {
 		return nil, errors.New("mtls: peer key is not Ed25519")
 	}
@@ -52,8 +48,9 @@ func ServerConfig(key ed25519.PrivateKey, allowed func() (Pins, error)) (*tls.Co
 		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{cert},
 		ClientAuth:   tls.RequireAnyClientCert,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			pub, err := peerKey(raw)
+		// VerifyConnection also runs on resumed sessions, so revocation cannot be bypassed by a ticket.
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			pub, err := peerKey(cs)
 			if err != nil {
 				return err
 			}
@@ -84,8 +81,9 @@ func ClientConfig(key ed25519.PrivateKey, serverName string, server func() (ed25
 		ServerName:   serverName,
 		// The pin check below replaces chain and hostname verification.
 		InsecureSkipVerify: true,
-		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
-			pub, err := peerKey(raw)
+		// VerifyConnection also runs on resumed sessions, so revocation cannot be bypassed by a ticket.
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			pub, err := peerKey(cs)
 			if err != nil {
 				return err
 			}
@@ -108,11 +106,11 @@ func HTTPClient(cfg *tls.Config) *http.Client {
 
 // PeerName returns the pinned name whose key the connection's peer presented.
 func PeerName(cs *tls.ConnectionState, pins Pins) (string, bool) {
-	if cs == nil || len(cs.PeerCertificates) == 0 {
+	if cs == nil {
 		return "", false
 	}
-	pub, ok := cs.PeerCertificates[0].PublicKey.(ed25519.PublicKey)
-	if !ok {
+	pub, err := peerKey(*cs)
+	if err != nil {
 		return "", false
 	}
 	for name, p := range pins {
