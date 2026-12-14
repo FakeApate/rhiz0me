@@ -1,0 +1,62 @@
+# Rhiz0me monorepo root ignore. Authoritative net across all toolchains. The
+# per-component .gitignore files are kept in sync but this file must catch build
+# output, runtime state, and secrets.
+
+# --- Rust (node, node/keyfmt, node/credgen) ---
+**/target/
+
+# --- Go (services, operator) ---
+/services/bin/
+**/out/
+*.test
+*.out
+coverage.out
+
+# --- Runtime state and data roots (private keys + built binaries) ---
+/services/data/
+data/nodes/
+**/state/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# --- Secrets ---
+.env
+.env.*
+!.env.example
+deploy/wireguard/*.conf
+deploy/tor/onion_auth/*.auth_private
+node/keys/
+*.key
+!node/tests/fixtures/*.key
+*.pem
+*.auth_private
+secrets/
+
+# --- Generated / local-only material ---
+# Go generated code is committed (gen/);
+# local design ledgers and agent worktrees are not.
+docs/superpowers/
+.superpowers/
+.claude/
+
+# --- Local operator binary ---
+/operatorctl
+
+# --- Python tooling (scripts/docs-check.sh) ---
+__pycache__/
+*.py[cod]
+
+# --- Logs, caches, editor / OS cruft ---
+*.log
+.cache/
+/.tmp/
+.DS_Store
+Thumbs.db
+*.swp
+*~
+.idea/
+.vscode/
+*.code-workspace

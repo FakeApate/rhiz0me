@@ -1,0 +1,578 @@
+{
+  "$schema": "https://raw.githubusercontent.com/FakeApate/orca/main/public/orca.schema.json",
+  "objects": [
+    {
+      "name": "Node",
+      "description": "A minted node binary running on a remote host, reached as an onion service and monitored over Tor.",
+      "views": {
+        "card": true,
+        "collection": true,
+        "detail": true
+      },
+      "card_size": 3,
+      "patterns": {
+        "collection": "table",
+        "detail": "side-panel"
+      },
+      "attributes": [
+        {
+          "name": "id",
+          "kind": "core",
+          "type": "text",
+          "note": "UUID; shown shortened, full in detail"
+        },
+        {
+          "name": "reachability",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "unknown, reachable, unreachable; from the last probe"
+        },
+        {
+          "name": "lifecycle",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "active, revoked; revoked nodes stay listed, greyed"
+        },
+        {
+          "name": "rtt_ms",
+          "kind": "metadata",
+          "type": "number",
+          "note": "round trip of the last probe over Tor"
+        },
+        {
+          "name": "onion_url",
+          "kind": "core",
+          "type": "text"
+        },
+        {
+          "name": "pending",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "desired config not yet applied by the node"
+        },
+        {
+          "name": "config_error",
+          "kind": "core",
+          "type": "text",
+          "note": "why the node rejected the desired config"
+        },
+        {
+          "name": "last_checked",
+          "kind": "metadata",
+          "type": "date",
+          "note": "latest probe only; history is stored but not exposed yet"
+        },
+        {
+          "name": "uptime_s",
+          "kind": "core",
+          "type": "number",
+          "note": "host telemetry from the health response"
+        },
+        {
+          "name": "load",
+          "kind": "core",
+          "type": "number",
+          "note": "load1 / load5 / load15"
+        },
+        {
+          "name": "mem_used_pct",
+          "kind": "core",
+          "type": "number"
+        },
+        {
+          "name": "user",
+          "kind": "core",
+          "type": "text",
+          "note": "account the node process runs as"
+        },
+        {
+          "name": "arch",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "x86_64, armv6l"
+        },
+        {
+          "name": "profile",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "prod, debug"
+        },
+        {
+          "name": "platform",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "linux"
+        },
+        {
+          "name": "minted_at",
+          "kind": "metadata",
+          "type": "date"
+        },
+        {
+          "name": "revoked_at",
+          "kind": "metadata",
+          "type": "date"
+        },
+        {
+          "name": "mgmt_port",
+          "kind": "core",
+          "type": "number"
+        },
+        {
+          "name": "binary_sha256",
+          "kind": "core",
+          "type": "text"
+        },
+        {
+          "name": "manifest_sha256",
+          "kind": "core",
+          "type": "text",
+          "note": "certified in the Trust DB"
+        }
+      ],
+      "relationships": [
+        {
+          "target": "Port forward",
+          "cardinality": "many",
+          "note": "desired and observed config"
+        },
+        {
+          "target": "Inventory source",
+          "cardinality": "many",
+          "note": "desired and observed config"
+        },
+        {
+          "target": "Event",
+          "cardinality": "many",
+          "note": "audit trail"
+        },
+        {
+          "target": "Build",
+          "cardinality": "one",
+          "note": "the job that minted it"
+        },
+        {
+          "target": "Artifact",
+          "cardinality": "many",
+          "note": "binary and manifest"
+        }
+      ],
+      "ctas": [
+        {
+          "verb": "mint",
+          "role": "operator",
+          "destructive": false,
+          "note": "choose profile and arch; opens the new Build",
+          "placements": [
+            "collection"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "view",
+          "role": "operator",
+          "destructive": false,
+          "note": "",
+          "placements": [
+            "card",
+            "collection"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "push config",
+          "role": "operator",
+          "destructive": false,
+          "note": "sends edited port forwards and inventory as the desired config",
+          "placements": [
+            "detail"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "refresh sysinfo",
+          "role": "operator",
+          "destructive": false,
+          "note": "GetSysInfo: live host telemetry and inventory contents",
+          "placements": [
+            "detail"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "copy onion address",
+          "role": "operator",
+          "destructive": false,
+          "note": "",
+          "placements": [
+            "card",
+            "detail"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "revoke",
+          "role": "operator",
+          "destructive": true,
+          "note": "soft revoke: Tor client drops the credential; the process keeps running on its host",
+          "placements": [
+            "detail"
+          ],
+          "safeguard": "confirm"
+        }
+      ]
+    },
+    {
+      "name": "Port forward",
+      "description": "One onion port of a node and the host:port target it proxies to.",
+      "views": {
+        "card": true,
+        "collection": true,
+        "detail": false
+      },
+      "card_size": 3,
+      "patterns": {
+        "collection": "table",
+        "detail": ""
+      },
+      "attributes": [
+        {
+          "name": "onion_port",
+          "kind": "core",
+          "type": "number",
+          "note": "1-65535, not the mgmt port"
+        },
+        {
+          "name": "target",
+          "kind": "core",
+          "type": "text",
+          "note": "host:port, or http://host:port for Host-rewrite mode"
+        },
+        {
+          "name": "state",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "staged add, staged change, staged remove (not sent), pushed (not applied yet), applied"
+        }
+      ],
+      "relationships": [
+        {
+          "target": "Node",
+          "cardinality": "one",
+          "note": ""
+        }
+      ],
+      "ctas": [
+        {
+          "verb": "add",
+          "role": "operator",
+          "destructive": false,
+          "note": "staged until push config",
+          "placements": [
+            "collection"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "edit",
+          "role": "operator",
+          "destructive": false,
+          "note": "staged until push config",
+          "placements": [
+            "card"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "remove",
+          "role": "operator",
+          "destructive": true,
+          "note": "staged until push config, so the push is the commit point",
+          "placements": [
+            "card"
+          ],
+          "safeguard": "undo"
+        }
+      ]
+    },
+    {
+      "name": "Inventory source",
+      "description": "A file path on the node's host whose contents the node reports through sysinfo.",
+      "views": {
+        "card": true,
+        "collection": true,
+        "detail": true
+      },
+      "card_size": 2,
+      "patterns": {
+        "collection": "table",
+        "detail": "drawer"
+      },
+      "attributes": [
+        {
+          "name": "path",
+          "kind": "core",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "staged add, staged change, staged remove (not sent), pushed (not applied yet), applied"
+        },
+        {
+          "name": "contents",
+          "kind": "core",
+          "type": "text",
+          "note": "from the last GetSysInfo"
+        }
+      ],
+      "relationships": [
+        {
+          "target": "Node",
+          "cardinality": "one",
+          "note": ""
+        }
+      ],
+      "ctas": [
+        {
+          "verb": "view contents",
+          "role": "operator",
+          "destructive": false,
+          "note": "",
+          "placements": [
+            "card"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "add",
+          "role": "operator",
+          "destructive": false,
+          "note": "staged until push config",
+          "placements": [
+            "collection"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "remove",
+          "role": "operator",
+          "destructive": true,
+          "note": "staged until push config",
+          "placements": [
+            "card"
+          ],
+          "safeguard": "undo"
+        }
+      ]
+    },
+    {
+      "name": "Build",
+      "description": "A Factory job that compiles, certifies and deposits one node.",
+      "views": {
+        "card": true,
+        "collection": true,
+        "detail": true
+      },
+      "card_size": 3,
+      "patterns": {
+        "collection": "table",
+        "detail": "page"
+      },
+      "attributes": [
+        {
+          "name": "job_id",
+          "kind": "core",
+          "type": "text"
+        },
+        {
+          "name": "state",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "queued, running, succeeded, failed"
+        },
+        {
+          "name": "node_id",
+          "kind": "core",
+          "type": "text"
+        },
+        {
+          "name": "started_at",
+          "kind": "metadata",
+          "type": "date"
+        },
+        {
+          "name": "finished_at",
+          "kind": "metadata",
+          "type": "date"
+        },
+        {
+          "name": "error",
+          "kind": "core",
+          "type": "text"
+        },
+        {
+          "name": "log",
+          "kind": "core",
+          "type": "text",
+          "note": "live cargo output from WatchJob"
+        }
+      ],
+      "relationships": [
+        {
+          "target": "Node",
+          "cardinality": "one",
+          "note": "only once succeeded"
+        }
+      ],
+      "ctas": [
+        {
+          "verb": "watch log",
+          "role": "operator",
+          "destructive": false,
+          "note": "follows a running build",
+          "placements": [
+            "card",
+            "detail"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "open node",
+          "role": "operator",
+          "destructive": false,
+          "note": "after success",
+          "placements": [
+            "detail"
+          ],
+          "safeguard": "none"
+        }
+      ]
+    },
+    {
+      "name": "Event",
+      "description": "One entry in the Monitor's audit trail, such as a reachability change, a config apply or a revoke.",
+      "views": {
+        "card": false,
+        "collection": true,
+        "detail": true
+      },
+      "card_size": 4,
+      "patterns": {
+        "collection": "table",
+        "detail": "drawer"
+      },
+      "attributes": [
+        {
+          "name": "ts",
+          "kind": "metadata",
+          "type": "date"
+        },
+        {
+          "name": "severity",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "info, warn, error"
+        },
+        {
+          "name": "type",
+          "kind": "metadata",
+          "type": "enum",
+          "note": "e.g. node_revoked, config_applied"
+        },
+        {
+          "name": "message",
+          "kind": "core",
+          "type": "text"
+        },
+        {
+          "name": "node_id",
+          "kind": "metadata",
+          "type": "text"
+        },
+        {
+          "name": "data",
+          "kind": "core",
+          "type": "text",
+          "note": "JSON payload"
+        }
+      ],
+      "relationships": [
+        {
+          "target": "Node",
+          "cardinality": "one",
+          "note": "optional; some events are estate-wide"
+        }
+      ],
+      "ctas": [
+        {
+          "verb": "view",
+          "role": "operator",
+          "destructive": false,
+          "note": "",
+          "placements": [
+            "collection"
+          ],
+          "safeguard": "none"
+        },
+        {
+          "verb": "open node",
+          "role": "operator",
+          "destructive": false,
+          "note": "",
+          "placements": [
+            "detail"
+          ],
+          "safeguard": "none"
+        }
+      ]
+    },
+    {
+      "name": "Artifact",
+      "description": "A file the Factory certified for a node: the binary or its manifest.",
+      "views": {
+        "card": true,
+        "collection": false,
+        "detail": false
+      },
+      "card_size": 2,
+      "patterns": {
+        "collection": "",
+        "detail": ""
+      },
+      "attributes": [
+        {
+          "name": "kind",
+          "kind": "core",
+          "type": "enum",
+          "note": "binary, manifest"
+        },
+        {
+          "name": "sha256",
+          "kind": "core",
+          "type": "text"
+        }
+      ],
+      "relationships": [
+        {
+          "target": "Node",
+          "cardinality": "one",
+          "note": ""
+        }
+      ],
+      "ctas": [
+        {
+          "verb": "download",
+          "role": "operator",
+          "destructive": false,
+          "note": "binary and manifest together, checked locally against the record and the manifest; a mismatch leaves no file; not offered for revoked nodes",
+          "placements": [
+            "card"
+          ],
+          "safeguard": "none"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,27 @@
+# Operation plane: the C tor daemon. Exposes SOCKS5 on ops-net and reads the vault
+# (read-only, through the entrypoint's watcher). Build context = rhiz0me repo root.
+#   docker build -f deploy/Dockerfile.tor-client -t rhiz0me-tor-client .
+#
+# inotify-tools + socat back the entrypoint's vault watcher: it registers newly
+# minted client-auth credentials over tor's control socket (ONION_CLIENT_AUTH_ADD)
+# and drops revoked ones, without restarting tor, so live circuits are never dropped.
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends tor inotify-tools socat coreutils \
+ && rm -rf /var/lib/apt/lists/*
+
+# Drop root: a fixed non-root uid/gid MATCHED to the factory builder (Dockerfile.builder
+# pins the same APP_UID/APP_GID) so the shared /vault perms (builder writes 0700, we
+# read RO) line up across the two containers.
+ARG APP_UID=10001
+ARG APP_GID=10001
+RUN groupadd -g "$APP_GID" app && useradd -u "$APP_UID" -g "$APP_GID" -m -s /usr/sbin/nologin app \
+ && mkdir -p /var/lib/tor /run/tor \
+ && chown -R app:app /var/lib/tor /run/tor \
+ && chmod 700 /var/lib/tor /run/tor
+
+COPY deploy/entrypoint-tor.sh /usr/local/bin/entrypoint-tor.sh
+RUN chmod +x /usr/local/bin/entrypoint-tor.sh
+EXPOSE 9050
+USER app
+ENTRYPOINT ["/usr/local/bin/entrypoint-tor.sh"]

@@ -1,0 +1,137 @@
+syntax = "proto3";
+
+package factory.v1;
+
+// Factory builds and certifies node binaries and deposits each node's
+// client-auth credential. One typed contract per seam.
+service FactoryService {
+  // Incremental roster sync: records newer than `since`, plus the next cursor.
+  rpc ListNodes(ListNodesRequest) returns (ListNodesResponse);
+  // One provisioning record. Unknown id -> CodeNotFound.
+  rpc GetNode(GetNodeRequest) returns (GetNodeResponse);
+  // Enqueue an asynchronous build; returns the job and node ids at once.
+  rpc MintNode(MintNodeRequest) returns (MintNodeResponse);
+  // Build progress: replay (current state + log so far) then live frames; the
+  // stream closes when the build reaches a terminal state.
+  rpc WatchJob(WatchJobRequest) returns (stream JobEvent);
+  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+  // Soft-revoke a node. Already-gone -> CodeNotFound.
+  rpc DeleteNode(DeleteNodeRequest) returns (DeleteNodeResponse);
+  // Live roster events: one frame per node change (mint -> ADDED, revoke -> UPDATED) as
+  // it happens. Live-only; the monitor catches up missed events via ListNodes.
+  rpc WatchNodes(WatchNodesRequest) returns (stream NodeEvent);
+  // Stream an integrity-checked artifact (node binary or manifest) as chunks.
+  rpc DownloadArtifact(DownloadArtifactRequest) returns (stream ArtifactChunk);
+}
+
+enum Lifecycle {
+  LIFECYCLE_UNSPECIFIED = 0;
+  LIFECYCLE_ACTIVE = 1;
+  LIFECYCLE_REVOKED = 2;
+}
+
+enum Arch {
+  ARCH_UNSPECIFIED = 0; // treated as ARCH_X86_64
+  ARCH_X86_64 = 1;
+  ARCH_ARMV6L = 2;
+}
+
+enum Platform {
+  PLATFORM_UNSPECIFIED = 0; // treated as PLATFORM_LINUX
+  PLATFORM_LINUX = 1;
+  reserved 2;
+  reserved "PLATFORM_WINDOWS";
+}
+
+enum Profile {
+  PROFILE_UNSPECIFIED = 0; // treated as PROFILE_PROD
+  PROFILE_PROD = 1;
+  PROFILE_DEBUG = 2;
+}
+
+// The non-secret unit of handoff across the seam. No credential ever appears here.
+message ProvisioningRecord {
+  string id = 1;
+  int32 contract_version = 2;
+  Lifecycle lifecycle = 3;
+  string onion_url = 4;
+  int32 mgmt_port = 5;
+  string control_path = 6;
+  string binary_sha256 = 7;
+  string manifest_sha256 = 8;
+  string minted_at = 9;
+  optional string revoked_at = 10;
+  optional Arch arch = 11;
+  optional Profile profile = 12;
+  optional Platform platform = 13;
+}
+
+message ListNodesRequest { int64 since = 1; }
+message ListNodesResponse {
+  int32 contract_version = 1;
+  int64 cursor = 2;
+  repeated ProvisioningRecord nodes = 3;
+}
+
+message WatchNodesRequest {}
+message NodeEvent {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_ADDED = 1;
+    KIND_UPDATED = 2;
+    KIND_REMOVED = 3;
+  }
+  Kind kind = 1;
+  ProvisioningRecord record = 2;
+}
+
+message GetNodeRequest { string id = 1; }
+message GetNodeResponse { ProvisioningRecord node = 1; }
+
+message MintNodeRequest {
+  Profile profile = 1;
+  Arch arch = 2;
+  Platform platform = 3;
+}
+message MintNodeResponse {
+  string job_id = 1;
+  string node_id = 2;
+}
+
+message WatchJobRequest { string job_id = 1; }
+enum JobEventType {
+  JOB_EVENT_TYPE_UNSPECIFIED = 0;
+  JOB_EVENT_TYPE_STATE = 1;
+  JOB_EVENT_TYPE_LOG = 2;
+}
+message JobEvent {
+  JobEventType type = 1;
+  string state = 2;
+  string error = 3;
+  string line = 4;
+}
+
+message ListJobsRequest {}
+message Job {
+  string job_id = 1;
+  string node_id = 2;
+  string state = 3;
+  string error = 4;
+  string started_at = 5;
+  string finished_at = 6;
+}
+message ListJobsResponse { repeated Job jobs = 1; }
+
+message DeleteNodeRequest { string id = 1; }
+message DeleteNodeResponse {}
+
+enum ArtifactKind {
+  ARTIFACT_KIND_UNSPECIFIED = 0;
+  ARTIFACT_KIND_BINARY = 1;
+  ARTIFACT_KIND_MANIFEST = 2;
+}
+message DownloadArtifactRequest {
+  string id = 1;
+  ArtifactKind kind = 2;
+}
+message ArtifactChunk { bytes data = 1; }

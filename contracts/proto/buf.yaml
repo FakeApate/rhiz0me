@@ -1,0 +1,15 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  ignore_only:
+    # JobEvent and ArtifactChunk are streaming item types, not response envelopes;
+    # RPC_RESPONSE_STANDARD_NAME does not apply to server-streaming RPCs.
+    RPC_RESPONSE_STANDARD_NAME:
+      - factory/v1/factory.proto
+      - monitor/v1/monitor.proto
+breaking:
+  use:
+    - FILE

@@ -1,0 +1,382 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
+	"connectrpc.com/connect"
+
+	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
+	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
+	"github.com/fakeapate/rhiz0me/operator/client"
+	"github.com/fakeapate/rhiz0me/operator/console"
+	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+)
+
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatal("condition not met before deadline")
+}
+
+func press(s string) tea.KeyPressMsg {
+	switch s {
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "shift+tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	}
+	r := []rune(s)[0]
+	return tea.KeyPressMsg{Code: r, Text: s}
+}
+
+// send applies msgs in order and returns the resulting app and the last command.
+func send(a app, msgs ...tea.Msg) (app, tea.Cmd) {
+	var cmd tea.Cmd
+	for _, msg := range msgs {
+		var m tea.Model
+		m, cmd = a.Update(msg)
+		a = m.(app)
+	}
+	return a, cmd
+}
+
+func typeText(a app, s string) app {
+	for _, r := range s {
+		a, _ = send(a, press(string(r)))
+	}
+	return a
+}
+
+func content(a app) string { return a.View().Content }
+
+func protoNode(id string) *monitorv1.Node {
+	return &monitorv1.Node{
+		Record:       &factoryv1.ProvisioningRecord{Id: id, Lifecycle: factoryv1.Lifecycle_LIFECYCLE_ACTIVE},
+		Reachability: monitorv1.Reachability_REACHABILITY_REACHABLE,
+	}
+}
+
+// startCore runs a Core over a fake Monitor whose roster is ids and whose telemetry
+// stream stays open, then waits until the core holds every node.
+func startCore(t *testing.T, ids ...string) *console.Core {
+	t.Helper()
+	addr := monitortest.Start(t, &monitortest.Fake{
+		ListFn: func(*monitorv1.ListNodesRequest) (*monitorv1.ListNodesResponse, error) {
+			var ns []*monitorv1.Node
+			for _, id := range ids {
+				ns = append(ns, protoNode(id))
+			}
+			return &monitorv1.ListNodesResponse{Nodes: ns}, nil
+		},
+		WatchTelemetryFn: func(ctx context.Context, s *connect.ServerStream[monitorv1.WatchTelemetryResponse]) error {
+			_ = s.Send(&monitorv1.WatchTelemetryResponse{})
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	})
+	core := console.New(client.NewMonitor(addr))
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	go core.Run(ctx)
+	waitFor(t, func() bool { s := core.Snapshot(); return s.Connected && len(s.Nodes) == len(ids) })
+	return core
+}
+
+func TestAppStartsWithMonitorDown(t *testing.T) {
+	core := console.New(client.NewMonitor("http://127.0.0.1:1"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go core.Run(ctx)
+	select {
+	case <-core.Updates():
+	case <-time.After(3 * time.Second):
+		t.Fatal("no update from core")
+	}
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	if c := content(a); !strings.Contains(c, "monitor unreachable, retrying") {
+		t.Fatalf("status bar missing unreachable notice:\n%s", c)
+	}
+	if len(a.home.nodes) != 0 {
+		t.Fatalf("list not empty: %d rows", len(a.home.nodes))
+	}
+	_, cmd := send(a, press("q"))
+	if cmd == nil {
+		t.Fatal("q returned no command")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("q does not quit")
+	}
+}
+
+func TestStaleListWhenDisconnected(t *testing.T) {
+	drop := make(chan struct{})
+	addr := monitortest.Start(t, &monitortest.Fake{
+		ListFn: func(*monitorv1.ListNodesRequest) (*monitorv1.ListNodesResponse, error) {
+			return &monitorv1.ListNodesResponse{Nodes: []*monitorv1.Node{protoNode("n1")}}, nil
+		},
+		WatchTelemetryFn: func(ctx context.Context, s *connect.ServerStream[monitorv1.WatchTelemetryResponse]) error {
+			_ = s.Send(&monitorv1.WatchTelemetryResponse{})
+			select {
+			case <-drop:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	})
+	core := console.New(client.NewMonitor(addr), console.WithRetryBackoff(time.Hour))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go core.Run(ctx)
+	waitFor(t, func() bool { s := core.Snapshot(); return s.Connected && len(s.Nodes) == 1 })
+
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	if c := content(a); strings.Contains(c, "Nodes (stale)") {
+		t.Fatalf("connected list marked stale:\n%s", c)
+	}
+	close(drop)
+	waitFor(t, func() bool { return !core.Snapshot().Connected })
+	a, _ = send(a, updateMsg{})
+	c := content(a)
+	if !strings.Contains(c, "Nodes (stale)") || !strings.Contains(c, "n1") {
+		t.Fatalf("disconnected list should keep n1 and read stale:\n%s", c)
+	}
+}
+
+func TestHomeSelectFocusesCore(t *testing.T) {
+	core := startCore(t, "n1", "n2")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	if got := core.Focused(); got != "n1" {
+		t.Fatalf("focused = %q, want n1", got)
+	}
+	a, _ = send(a, press("down"))
+	if got := core.Focused(); got != "n2" {
+		t.Fatalf("focused = %q, want n2", got)
+	}
+	if a.home.selected != "n2" {
+		t.Fatalf("selected = %q", a.home.selected)
+	}
+}
+
+func TestNarrowLayoutSwapsPanes(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 80, Height: 30}, updateMsg{})
+	c := content(a)
+	if !strings.Contains(c, "Nodes") || strings.Contains(c, "Ports") {
+		t.Fatalf("narrow view should show the list only:\n%s", c)
+	}
+	if core.Focused() != "" {
+		t.Fatalf("list-only view focuses %q", core.Focused())
+	}
+	a, _ = send(a, press("enter"))
+	c = content(a)
+	if strings.Contains(c, "Nodes") || !strings.Contains(c, "Ports") {
+		t.Fatalf("enter should show the detail only:\n%s", c)
+	}
+	if core.Focused() != "n1" {
+		t.Fatalf("detail focuses %q, want n1", core.Focused())
+	}
+	a, _ = send(a, press("esc"))
+	c = content(a)
+	if !strings.Contains(c, "Nodes") || strings.Contains(c, "Ports") {
+		t.Fatalf("esc should return to the list:\n%s", c)
+	}
+	if core.Focused() != "" {
+		t.Fatalf("closed detail still focuses %q", core.Focused())
+	}
+	a, _ = send(a, tea.WindowSizeMsg{Width: 120, Height: 30})
+	c = content(a)
+	if !strings.Contains(c, "Nodes") || !strings.Contains(c, "Ports") {
+		t.Fatalf("wide view should show both panes:\n%s", c)
+	}
+}
+
+func TestTinyTerminalDoesNotPanic(t *testing.T) {
+	core := startCore(t, "n1", "n2")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 20, Height: 5}, updateMsg{})
+	_ = content(a)
+	a, _ = send(a, press("enter"), press("tab"), press("?"))
+	_ = content(a)
+	a, _ = send(a, tea.WindowSizeMsg{Width: 0, Height: 0})
+	_ = content(a)
+}
+
+func TestTableActionLettersDoNotMove(t *testing.T) {
+	core := startCore(t, "n1", "n2", "n3")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{}, press("down"))
+	for _, k := range []string{"b", "u", "d", "f", " "} {
+		a, _ = send(a, press(k))
+		if a.home.selected != "n2" {
+			t.Fatalf("%q moved the list cursor to %q", k, a.home.selected)
+		}
+	}
+	a, _ = send(a, press("enter"), press("down"))
+	for _, k := range []string{"b", "u", "d"} {
+		before := a.home.detail.table.Cursor()
+		a, _ = send(a, press(k))
+		if a.home.detail.table.Cursor() != before {
+			t.Fatalf("%q moved the detail cursor", k)
+		}
+	}
+}
+
+func TestNonKeyMessagesReachHome(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{}, press("/"))
+	// The focused filter asks for a blink; the resulting message must reach it and
+	// produce the next blink rather than be dropped.
+	blink := a.home.filter.Focus()
+	if blink == nil {
+		t.Fatal("focused filter returned no blink command")
+	}
+	if _, cmd := send(a, blink()); cmd == nil {
+		t.Fatal("blink message did not reach the filter")
+	}
+}
+
+func TestOverlayReturningOtherModelCloses(t *testing.T) {
+	a := newApp(Deps{Core: console.New(client.NewMonitor("http://127.0.0.1:1"))})
+	a = a.withOverlay(badOverlay{})
+	a, _ = send(a, press("x"))
+	if a.overlay != nil {
+		t.Fatal("overlay that returned a non-overlay model stayed open")
+	}
+}
+
+type badOverlay struct{ helpOverlay }
+
+func (badOverlay) Update(tea.Msg) (tea.Model, tea.Cmd) { return nil, nil }
+
+func TestFilterNarrowsList(t *testing.T) {
+	core := startCore(t, "abc1", "abc2", "zzz")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	a, _ = send(a, press("/"))
+	a = typeText(a, "abc")
+	a, _ = send(a, press("enter"))
+	if got := ids(a.home.nodes); len(got) != 2 || got[0] != "abc1" || got[1] != "abc2" {
+		t.Fatalf("filtered rows = %v", got)
+	}
+	if strings.Contains(content(a), "zzz") {
+		t.Fatal("filtered-out row still rendered")
+	}
+	// q after the filter closes quits rather than typing.
+	if _, cmd := send(a, press("q")); cmd == nil {
+		t.Fatal("q after filter should quit")
+	}
+	a, _ = send(a, press("esc"))
+	if got := ids(a.home.nodes); len(got) != 3 {
+		t.Fatalf("esc should clear the filter, rows = %v", got)
+	}
+}
+
+func TestTabsSwitch(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	want := []tab{tabInventory, tabSysinfo, tabHealth, tabEvents, tabPorts}
+	for _, w := range want {
+		a, _ = send(a, press("tab"))
+		if a.home.detail.tab != w {
+			t.Fatalf("tab = %v, want %v", a.home.detail.tab, w)
+		}
+	}
+	a, _ = send(a, press("shift+tab"))
+	if a.home.detail.tab != tabEvents {
+		t.Fatalf("shift+tab = %v, want events", a.home.detail.tab)
+	}
+	a, _ = send(a, press("3"))
+	if a.home.detail.tab != tabSysinfo {
+		t.Fatalf("3 = %v, want sysinfo", a.home.detail.tab)
+	}
+	if !strings.Contains(content(a), "[Sysinfo]") {
+		t.Fatal("active tab not marked")
+	}
+}
+
+func TestHelpOverlayOpensAndCloses(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	a, _ = send(a, press("?"))
+	if a.overlay == nil || !strings.Contains(content(a), "Keys") {
+		t.Fatalf("? should open the keys overlay:\n%s", content(a))
+	}
+	// Keys go to the overlay, not the home screen.
+	a, cmd := send(a, press("q"))
+	if cmd == nil {
+		t.Fatal("overlay key returned no command")
+	}
+	if _, ok := cmd().(tea.QuitMsg); ok {
+		t.Fatal("q in the overlay quit the app")
+	}
+	a, _ = send(a, cmd())
+	if a.overlay != nil {
+		t.Fatal("overlay still open")
+	}
+}
+
+func TestFlashClearsAfterTimeout(t *testing.T) {
+	a := newApp(Deps{Core: console.New(client.NewMonitor("http://127.0.0.1:1"))})
+	a, _ = send(a, tea.WindowSizeMsg{Width: 120, Height: 30})
+	cmd := a.flash("push failed", true)
+	if !strings.Contains(content(a), "push failed") {
+		t.Fatal("flash not shown")
+	}
+	stale := clearFlashMsg{seq: a.flashSeq - 1}
+	a, _ = send(a, stale)
+	if !strings.Contains(content(a), "push failed") {
+		t.Fatal("an older clear removed a newer flash")
+	}
+	if cmd == nil {
+		t.Fatal("flash returned no clear command")
+	}
+	a, _ = send(a, clearFlashMsg{seq: a.flashSeq})
+	if strings.Contains(content(a), "push failed") {
+		t.Fatal("flash not cleared")
+	}
+}
+
+func TestStatusBarFactory(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 10, 0, time.UTC)
+	got := statusText(console.Snapshot{Connected: true, LastSyncedAt: "2026-01-01T00:00:06Z"}, now)
+	if !strings.Contains(got, "factory: synced 4s ago") {
+		t.Fatalf("got %q", got)
+	}
+	got = statusText(console.Snapshot{Connected: true, FactorySyncError: "boom", LastSyncedAt: "2026-01-01T00:00:06Z"}, now)
+	if !strings.Contains(got, "factory: boom") || strings.Contains(got, "synced") {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestConnectingBeforeFirstAttempt(t *testing.T) {
+	core := console.New(client.NewMonitor("http://127.0.0.1:1")) // never started
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30})
+	c := content(a)
+	if !strings.Contains(c, "connecting") || strings.Contains(c, "unreachable") || strings.Contains(c, "(stale)") {
+		t.Fatalf("status bar:\n%s", c)
+	}
+}
+
+func TestPaneKeysLeaveActionLettersFree(t *testing.T) {
+	km := paneKeys()
+	for _, k := range []string{"b", "d", "u", "f", " "} {
+		if key.Matches(press(k), km.PageUp, km.PageDown, km.HalfPageUp, km.HalfPageDown) {
+			t.Fatalf("%q still scrolls the pane", k)
+		}
+	}
+}

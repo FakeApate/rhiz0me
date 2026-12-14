@@ -1,0 +1,23 @@
+version: "2"
+sql:
+  - engine: "sqlite"
+    schema: "schema.sql"
+    queries: "queries.sql"
+    gen:
+      go:
+        package: "dbgen"
+        out: "internal/store/internal/sqlite/dbgen"
+        emit_json_tags: false
+        emit_prepared_queries: false
+        emit_interface: false
+  - engine: "postgresql"
+    schema: "../../../db/trust/schema.sql"
+    queries: "pg/queries.sql"
+    gen:
+      go:
+        package: "pgdb"
+        out: "internal/store/internal/pg/pgdb"
+        sql_package: "pgx/v5"
+        emit_json_tags: false
+        emit_prepared_queries: false
+        emit_interface: false

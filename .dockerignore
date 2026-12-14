@@ -1,0 +1,41 @@
+# Build context = rhiz0me repo root. The images need only the source and deploy inputs
+# they COPY; everything else is a build cache, local state, or secret. Keep in sync
+# with the Dockerfiles if one starts needing a new path.
+
+# Rust build caches (node/target, node/keyfmt/target, node/credgen/target), rebuilt
+# inside the build stages.
+**/target/
+
+# Local dev key material. A Factory mint passes the per-node paths at build time; the
+# committed test material must never become the embedded fallback inside an image.
+node/keys/
+node/tests/
+
+# Go build outputs, compiled inside the build stages.
+**/out/
+
+# Runtime state and secrets, never image inputs.
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/state/
+data/
+deploy/.env
+**/.env
+
+# Not build inputs for these images.
+docs/
+contracts/
+operator/
+experiments/
+scripts/
+.git/
+.gitignore
+.dockerignore
+.pre-commit-config.yaml
+.claude/
+.superpowers/
+CLAUDE.md
+AGENTS.md
+justfile
+**/.DS_Store

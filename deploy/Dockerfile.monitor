@@ -1,0 +1,22 @@
+# Operation plane: the monitor daemon (Go). Build context = rhiz0me repo root.
+#   docker build -f deploy/Dockerfile.monitor -t rhiz0me-monitor .
+#
+# modernc.org/sqlite is pure Go, so CGO stays off and the result is a static binary
+# on distroless. The monitor reaches nodes only through the tor-client's SOCKS5
+# proxy; it never holds credentials, so no vault mount (see compose.yaml).
+FROM golang:1.26-bookworm AS build
+WORKDIR /src
+# services replaces the shared `gen` module with ../gen, so gen/go.mod must be present
+# for `go mod download` (and gen/ source for the build). Copy the go.mod/go.sum first so
+# the dependency-download layer stays cached across source-only changes.
+COPY gen/go.mod gen/go.sum ./gen/
+COPY services/go.mod services/go.sum ./services/
+RUN cd services && go mod download
+COPY gen/ ./gen/
+COPY services/ ./services/
+RUN cd services && CGO_ENABLED=0 go build -trimpath -o /out/monitor ./monitor/cmd/monitor
+
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/monitor /usr/local/bin/monitor
+EXPOSE 8090
+ENTRYPOINT ["/usr/local/bin/monitor"]

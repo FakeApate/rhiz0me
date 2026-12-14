@@ -1,0 +1,12 @@
+# Musl build settings. The node ships to arbitrary monitored hosts, so it is built
+# as a fully static x86_64-unknown-linux-musl binary -- no glibc version dependency,
+# runs on any Linux. This only takes effect when building for the musl target (the
+# Makefile and the factory builder pass `--target x86_64-unknown-linux-musl`); native
+# `cargo test`/clippy are unaffected.
+#
+# The C dependencies (ring, bundled sqlite, zstd) must be compiled against musl, not
+# the host glibc, so point their `cc` invocations at musl-gcc. Rust links the static
+# musl libc it ships for the target.
+
+[env]
+CC_x86_64_unknown_linux_musl = "musl-gcc"

@@ -1,0 +1,105 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    container:
+      image: rust:1-bookworm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: toolchain components
+        run: rustup component add rustfmt clippy
+      - name: embed dev keys for the non-test build
+        run: |
+          mkdir -p node/keys
+          cp node/tests/fixtures/hs_identity.key node/keys/
+          cp node/tests/fixtures/hs_client_auth.pub node/keys/
+      - name: fmt
+        run: |
+          (cd node && cargo fmt --all -- --check)
+          (cd node/keyfmt && cargo fmt --all -- --check)
+          (cd node/credgen && cargo fmt --all -- --check)
+      - name: clippy
+        run: |
+          (cd node && cargo clippy --all-targets -- -D warnings)
+          (cd node/keyfmt && cargo clippy --all-features --all-targets -- -D warnings)
+          (cd node/credgen && cargo clippy --all-targets -- -D warnings)
+      - name: test
+        run: |
+          (cd node && cargo test --quiet)
+          (cd node/keyfmt && cargo test --quiet --features mint)
+          (cd node/credgen && cargo test --quiet)
+
+  go:
+    runs-on: ubuntu-latest
+    container:
+      image: golang:1.26-bookworm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: vet and test
+        run: |
+          (cd services && go vet ./... && go test ./...)
+          (cd operator && go vet ./... && go test ./...)
+      - name: gofmt
+        run: ./scripts/gofmt-check.sh services operator
+
+  generated:
+    runs-on: ubuntu-latest
+    container:
+      image: golang:1.26-bookworm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: regenerate
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends curl
+          go install github.com/bufbuild/buf/cmd/buf@v1.70.0
+          export PATH="$(go env GOPATH)/bin:$PATH"
+          (cd contracts/proto && buf generate)
+          (cd services/factory/registry && go tool sqlc generate)
+          (cd services/monitor/internal/store && go tool sqlc generate)
+          ./scripts/atlas-check.sh
+      - name: committed artifacts are current
+        run: test -z "$(git status --porcelain)" || { git status --short; exit 1; }
+
+  postgres:
+    runs-on: ubuntu-latest
+    container:
+      image: golang:1.26-bookworm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - name: postgres
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends postgresql postgresql-client
+          pg_ctlcluster 15 main start
+          su postgres -c "psql -c \"ALTER USER postgres PASSWORD 'test';\""
+      - name: store contract tests
+        run: |
+          RHIZ0ME_TEST_PG_URL=postgres://postgres:test@127.0.0.1:5432 ./scripts/test-pg.sh
+
+  docs:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:bookworm
+    timeout-minutes: 10
+    steps:
+      - name: tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git python3 ca-certificates
+      - uses: actions/checkout@v7
+      - name: documentation gate
+        run: ./scripts/docs-check.sh

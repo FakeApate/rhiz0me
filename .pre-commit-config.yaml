@@ -1,0 +1,63 @@
+# pre-commit framework config (https://pre-commit.com). All hooks are local, so
+# nothing is fetched from third-party hook repos.
+#
+# Install once per clone:  pre-commit install
+# Run against everything:  pre-commit run --all-files
+# Bypass a single commit:  git commit --no-verify
+#
+# Hooks are scoped by path, so each runs only when its component's files are
+# staged. Go, Rust, and atlas must be on PATH at commit time. Clippy,
+# the full test suites, and generated-code diffs are the CI gates (`just check`).
+repos:
+  - repo: local
+    hooks:
+      - id: comment-lint
+        name: comment style (em-dash / history markers)
+        entry: scripts/comment-lint.sh
+        language: script
+        pass_filenames: false
+        always_run: true
+
+      - id: docs-check
+        name: docs (em-dash, status, ADR index, links)
+        entry: scripts/docs-check.sh
+        language: script
+        pass_filenames: false
+        files: '\.md$'
+
+      - id: atlas-drift
+        name: atlas schema.sql vs migrations drift
+        entry: scripts/atlas-check.sh
+        language: script
+        pass_filenames: false
+        files: '(schema\.sql$|/migrations/)'
+
+      - id: go-lint-factory
+        name: factory gofmt + go vet
+        entry: scripts/go-lint.sh services
+        language: script
+        pass_filenames: false
+        files: '^services/factory/.*\.go$'
+
+      - id: go-lint-monitor
+        name: monitor gofmt + go vet
+        entry: scripts/go-lint.sh services
+        language: script
+        pass_filenames: false
+        files: '^services/monitor/.*\.go$'
+
+      - id: go-lint-operator
+        name: operator gofmt + go vet
+        entry: scripts/go-lint.sh operator
+        language: script
+        pass_filenames: false
+        files: '^operator/.*\.go$'
+
+      # The two sibling crates have their own Cargo.lock and are not workspace
+      # members, so cargo fmt from node/ does not reach them.
+      - id: rust-fmt
+        name: node + keyfmt + credgen cargo fmt
+        entry: sh -c 'for d in node node/keyfmt node/credgen; do ( cd "$d" && cargo fmt --check ) || exit 1; done'
+        language: system
+        pass_filenames: false
+        files: '^node/.*\.rs$'

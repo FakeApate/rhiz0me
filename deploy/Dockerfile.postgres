@@ -1,0 +1,9 @@
+# syntax=docker/dockerfile:1.7
+# Postgres with the role/database init script baked in. Under nested rootless podman
+# (toolbox), host-path bind mounts of files under the 0700 home are not readable by the
+# container, so the script ships in the image instead of being mounted. Nothing secret
+# is baked in: the script reads the per-service credentials from podman secrets
+# (mounted at /run/secrets/*) at first-init time.
+#   build context = rhiz0me repo root (compose sets context: ..)
+FROM postgres:17
+COPY deploy/postgres-init.sh /docker-entrypoint-initdb.d/10-init.sh

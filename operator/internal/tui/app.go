@@ -1,0 +1,372 @@
+// Package tui is the Bubble Tea front end of the operator. The root model owns the
+// current screen and at most one overlay; fleet state lives in console.Core and the
+// TUI keeps only screen state and staged edits.
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/fakeapate/rhiz0me/operator/client"
+	"github.com/fakeapate/rhiz0me/operator/console"
+)
+
+// Deps are the services the TUI drives.
+type Deps struct {
+	Core    *console.Core
+	Monitor *client.MonitorClient
+	Factory *client.Client
+}
+
+// Run starts the core and the program and returns when the user quits or ctx ends.
+func Run(ctx context.Context, d Deps) error {
+	go d.Core.Run(ctx)
+	p := tea.NewProgram(newApp(d), tea.WithContext(ctx))
+	if _, err := p.Run(); err != nil && !errors.Is(err, tea.ErrProgramKilled) {
+		return err
+	}
+	return nil
+}
+
+type screen int
+
+const (
+	screenHome screen = iota
+	screenBuild
+	screenBuilds
+	screenEvents
+)
+
+const flashDuration = 5 * time.Second
+
+// updateMsg says the core's state changed.
+type updateMsg struct{}
+
+// tickMsg re-renders relative ages once a second.
+type tickMsg time.Time
+
+// clearFlashMsg clears the flash it was issued for, and no later one.
+type clearFlashMsg struct{ seq int }
+
+type app struct {
+	deps   Deps
+	screen screen
+	home   homeModel
+	events eventsModel
+	build  buildModel
+	builds buildsModel
+	// pendingNode is a freshly minted node to select once the roster has it.
+	pendingNode string
+	fetching    map[string]bool // nodes with a host inventory fetch in flight
+	overlay     overlay
+	snap        console.Snapshot
+	keys        keyMap
+	help        help.Model
+	width       int
+	height      int
+	flashText   string
+	flashErr    bool
+	flashSeq    int
+}
+
+func newApp(d Deps) app {
+	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), build: newBuild(), builds: newBuilds(), fetching: map[string]bool{}, keys: newKeyMap(), help: help.New()}
+	a.home.detail.hostFn = d.Core.HostSourcesFor
+	a.home.setSnapshot(a.snap)
+	a.events.setEvents(a.snap.Events)
+	return a
+}
+
+func (a app) Init() tea.Cmd { return tea.Batch(waitForUpdate(a.deps.Core), tick()) }
+
+// waitForUpdate blocks on the core's update signal; it is re-issued after each one.
+func waitForUpdate(core *console.Core) tea.Cmd {
+	return func() tea.Msg {
+		<-core.Updates()
+		return updateMsg{}
+	}
+}
+
+func tick() tea.Cmd {
+	return tea.Tick(time.Second, func(t time.Time) tea.Msg { return tickMsg(t) })
+}
+
+// flash shows msg in the status bar for flashDuration.
+func (a *app) flash(msg string, isErr bool) tea.Cmd {
+	a.flashSeq++
+	a.flashText, a.flashErr = msg, isErr
+	seq := a.flashSeq
+	return tea.Tick(flashDuration, func(time.Time) tea.Msg { return clearFlashMsg{seq: seq} })
+}
+
+func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	var cmd tea.Cmd
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		a.width, a.height = msg.Width, msg.Height
+		a.help.SetWidth(msg.Width)
+		a.home.resize(msg.Width, max(msg.Height-1, 1)) // status bar
+		a.events.resize(msg.Width, max(msg.Height-1, 1))
+		a.build.resize(msg.Width, max(msg.Height-1, 1))
+		a.builds.resize(msg.Width, max(msg.Height-1, 1))
+	case updateMsg:
+		a.snap = a.deps.Core.Snapshot()
+		cmd = tea.Batch(a.applySnapshot(), waitForUpdate(a.deps.Core))
+	case tickMsg:
+		cmd = tea.Batch(a.applySnapshot(), tick())
+	case flashMsg:
+		cmd = a.flash(msg.text, msg.isErr)
+	case openConfirmMsg:
+		a = a.withOverlay(confirmDialog{question: msg.question, onYes: msg.onYes})
+	case confirmYesMsg:
+		a.overlay = nil
+		cmd = msg.onYes
+	case openFormMsg:
+		a = a.withOverlay(msg.form)
+	case replayKeyMsg:
+		a.home.detail.stage = nil
+		cmd = a.handleKey(msg.key)
+	case fetchRequestMsg:
+		cmd = a.startFetch(msg.id)
+	case fetchDoneMsg:
+		delete(a.fetching, msg.id)
+		a.snap = a.deps.Core.Snapshot() // the fetch stored live sysinfo
+		cmd = a.applySnapshot()
+		if msg.err != nil {
+			cmd = tea.Batch(cmd, a.flash("fetch failed: "+msg.err.Error(), true))
+		}
+	case openNodeMsg:
+		cmd = a.openNode(msg)
+	case leaveEventsMsg:
+		a.screen = screenHome
+	case openBuildMsg:
+		a.screen = screenBuild
+		a.pendingNode = ""
+		noFactory := !msg.done && a.deps.Factory == nil
+		msg.done = msg.done || noFactory
+		cmd = a.build.open(msg, a.deps.Factory)
+		if noFactory {
+			a.build.note = notConfigured + ", cannot follow the log"
+		}
+	case watchStartedMsg, jobEventMsg:
+		cmd = a.build.handle(msg)
+		if a.build.fresh && a.build.state == "succeeded" { // the node is selected on success only
+			a.pendingNode = a.build.nodeID
+		}
+	case leaveBuildMsg:
+		a.screen = msg.to
+		a.applyPendingNode()
+	case buildsLoadedMsg:
+		a.builds.loading = false
+		a.builds.err = ""
+		if msg.err != nil {
+			a.builds.err = msg.err.Error()
+		} else {
+			a.builds.set(msg.builds)
+		}
+	case pushRequestMsg:
+		cmd = pushCmd(a.deps.Core, msg.id, msg.cfg)
+	case pushDoneMsg:
+		cmd = a.pushDone(msg)
+	case clearFlashMsg:
+		if msg.seq == a.flashSeq {
+			a.flashText = ""
+		}
+	case closeOverlayMsg:
+		a.overlay = nil
+		a.home.detail.dropEmptyStage() // a cancelled form leaves an empty stage
+		a.home.detail.refresh()        // a form may have staged an edit
+	case tea.KeyPressMsg:
+		cmd = a.handleKey(msg)
+	case spinner.TickMsg:
+		// Each spinner rejects ticks that are not its own, so both get every tick, and
+		// an overlay or another screen never stalls them.
+		cmd = tea.Batch(a.home.handle(msg), a.build.handle(msg))
+	default:
+		// Non-key messages (spinners, fetch results, cursor blink) go to the overlay
+		// when one is open, else to the active screen.
+		switch {
+		case a.overlay != nil:
+			cmd = a.updateOverlay(msg)
+		case a.screen == screenHome:
+			cmd = a.home.handle(msg)
+		case a.screen == screenEvents:
+			cmd = a.events.handle(msg)
+		case a.screen == screenBuild:
+			cmd = a.build.handle(msg)
+		}
+	}
+	a.syncFocus()
+	a.updateActionKeys()
+	if c := a.autoFetch(); c != nil {
+		cmd = tea.Batch(cmd, c)
+	}
+	was := a.home.detail.refreshing
+	a.home.detail.refreshing = a.fetching[a.home.selected]
+	if a.home.detail.refreshing && !was { // the tick chain stops while not refreshing
+		cmd = tea.Batch(cmd, a.home.detail.spin.Tick)
+	}
+	return a, cmd
+}
+
+// startFetch fetches a node's host inventory unless one is already running.
+func (a *app) startFetch(id string) tea.Cmd {
+	if a.fetching[id] {
+		return nil
+	}
+	a.fetching[id] = true
+	return fetchCmd(a.deps.Core, id)
+}
+
+// autoFetch fetches the inventory once when the Inventory tab opens for a node the
+// core has not tried yet; a failed attempt counts, so it never loops.
+func (a *app) autoFetch() tea.Cmd {
+	id := a.home.focusID()
+	if a.screen != screenHome || id == "" || a.home.detail.tab != tabInventory || a.home.node() == nil {
+		return nil
+	}
+	if _, ok := a.deps.Core.HostSourcesFor(id); ok {
+		return nil
+	}
+	return a.startFetch(id)
+}
+
+// openNode goes home with the node selected, asking first when the node on screen has
+// staged edits.
+func (a *app) openNode(m openNodeMsg) tea.Cmd {
+	if !slices.ContainsFunc(a.snap.Nodes, func(n console.NodeView) bool { return n.ID == m.id }) {
+		return a.flash("node "+m.id+" no longer in the fleet", true)
+	}
+	if n := a.home.detail.stagedCount(); n > 0 && !m.force && m.id != a.home.selected {
+		return confirm(fmt.Sprintf("discard %d unsent changes?", n), func() tea.Msg { return openNodeMsg{id: m.id, force: true} })
+	}
+	if m.force {
+		a.home.detail.stage = nil
+	}
+	a.home.selectNode(m.id)
+	a.screen = screenHome
+	return nil
+}
+
+func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case msg.String() == "ctrl+c":
+		return tea.Quit
+	case a.overlay != nil:
+		return a.updateOverlay(msg)
+	case a.screen == screenEvents && a.events.filtering:
+		return a.events.update(msg, a.keys)
+	case a.screen == screenHome && a.home.filtering:
+		return a.home.update(msg, a.keys)
+	case key.Matches(msg, a.keys.Quit):
+		if n := a.home.detail.stagedCount(); n > 0 {
+			return confirm(fmt.Sprintf("discard %d unsent changes?", n), tea.Quit)
+		}
+		return tea.Quit
+	case key.Matches(msg, a.keys.Help):
+		*a = a.withOverlay(helpOverlay{help: a.help, keys: a.keys})
+		return nil
+	case a.screen == screenEvents:
+		return a.events.update(msg, a.keys)
+	case a.screen == screenBuild:
+		return a.build.update(msg)
+	case a.screen == screenBuilds:
+		return a.builds.update(msg, a.deps.Monitor)
+	case msg.String() == "E" && a.screen == screenHome:
+		a.screen = screenEvents
+		return nil
+	case a.screen == screenHome && (msg.String() == "d" || msg.String() == "c" || msg.String() == "R"):
+		return a.actionKey(msg)
+	case msg.String() == "m" && a.screen == screenHome:
+		return a.openMint()
+	case msg.String() == "b" && a.screen == screenHome:
+		return a.openBuilds()
+	}
+	return a.home.update(msg, a.keys)
+}
+
+// applySnapshot feeds a.snap to the home screen and flashes its notice.
+func (a *app) applySnapshot() tea.Cmd {
+	a.events.setEvents(a.snap.Events)
+	notice, gone := a.home.setSnapshot(a.snap)
+	a.applyPendingNode()
+	if gone {
+		// A form or dialog opened for the removed node would write into a dead stage.
+		switch a.overlay.(type) {
+		case *configForm, confirmDialog, *downloadDialog, *revokeDialog:
+			a.overlay = nil
+		}
+	}
+	if notice != "" {
+		return a.flash(notice, true)
+	}
+	return nil
+}
+
+// pushDone keeps the stage and shows the error on failure; on success the stage is
+// replaced by a fresh one over the refreshed node.
+func (a *app) pushDone(msg pushDoneMsg) tea.Cmd {
+	a.home.detail.pushing = false
+	if msg.err != nil {
+		return a.flash("push failed: "+msg.err.Error(), true)
+	}
+	if a.home.selected == msg.id {
+		a.home.detail.stage = nil
+	}
+	a.snap = a.deps.Core.Snapshot()
+	note := "pushed"
+	if msg.pending {
+		note = "saved, node offline"
+	}
+	return tea.Batch(a.applySnapshot(), a.flash(note, false))
+}
+
+func (a *app) updateOverlay(msg tea.Msg) tea.Cmd {
+	m, cmd := a.overlay.Update(msg)
+	o, ok := m.(overlay)
+	if !ok {
+		o = nil // an overlay that returns another model closes
+	}
+	a.overlay = o
+	return cmd
+}
+
+// syncFocus points the core's focused-node refresh at the detail on screen.
+func (a app) syncFocus() {
+	id := ""
+	if a.screen == screenHome {
+		id = a.home.focusID()
+	}
+	if a.deps.Core.Focused() != id {
+		a.deps.Core.Focus(id)
+	}
+}
+
+func (a app) View() tea.View {
+	body := a.home.view()
+	switch a.screen {
+	case screenEvents:
+		body = a.events.view()
+	case screenBuild:
+		body = a.build.view()
+	case screenBuilds:
+		body = a.builds.view()
+	}
+	s := body + "\n" + a.statusBar()
+	if a.overlay != nil {
+		s = renderOverlay(s, a.width, a.height, frameDialog(a.overlay))
+	}
+	// Cut to the terminal so a tiny window never wraps or scrolls.
+	v := tea.NewView(lipgloss.NewStyle().MaxWidth(max(a.width, 1)).MaxHeight(max(a.height, 1)).Render(s))
+	v.AltScreen = true
+	return v
+}

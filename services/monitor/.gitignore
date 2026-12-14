@@ -1,0 +1,12 @@
+# tor state, including the authdir which holds node access credentials -- secret.
+state/
+
+# Go build output.
+out/
+/monitor
+
+# Dev SQLite store (MONITOR_DB default).
+monitor.db
+monitor.db-wal
+monitor.db-shm
+

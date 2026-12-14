@@ -1,0 +1,48 @@
+# Build output
+/dist/
+/build/
+/bin/
+/out/
+*.o
+*.a
+
+# Go
+/vendor/
+*.test
+coverage.out
+
+# Node
+/node_modules/
+.pnp.*
+.yarn/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Editors
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Local environment
+.env
+.env.local
+*.local
+
+# Secrets (must never be committed)
+*.key
+# The onion-identity fixture is deliberately committed test material, not a secret.
+!tests/fixtures/*.key
+*.pem
+secrets/
+
+target/
+data/
+# Throwaway keys minted locally (credgen) so the embedded-key build/tests compile.
+# Real per-node keys are minted by the factory into the data root, never here.
+keys/
+

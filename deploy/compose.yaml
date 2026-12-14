@@ -1,0 +1,151 @@
+# Rhiz0me deployment. Build context is the rhiz0me repo root (one level up from this file),
+# so the Dockerfiles COPY services/, node/, and deploy/entrypoint-tor.sh from
+# there. Two planes: FACTORY (builder) and OPERATION (monitor + tor-client), joined by
+# the metadata `seam` only; credentials cross by the shared `vault` volume, never the
+# network (ADR 0006).
+services:
+  builder:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.builder
+    container_name: builder
+    # Rootless-podman dev override: run as container-root (= your unprivileged host
+    # user) so the named volumes' perms line up. Harmless no-op under rootful engines.
+    user: "0:0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate-trust:
+        condition: service_completed_successfully
+    ports:
+     - "127.0.0.1:8080:8080"
+    environment:
+      RHIZ0ME_AUTHDIR: /vault
+      RHIZ0ME_DATA: /artifacts/nodes
+      # Trust DB on the shared Postgres as the `factory` role. Credentials come from
+      # deploy/.env (gitignored) via compose interpolation, inlined into the DSN. SQLite
+      # stays the fallback (set RHIZ0ME_DB to a file path instead of a postgres:// URL).
+      RHIZ0ME_DB: postgres://${FACTORY_DB_USER:?set in deploy/.env}:${FACTORY_DB_PASSWORD:?set in deploy/.env}@postgres:5432/trust?sslmode=disable
+    networks: [seam]
+    volumes:
+      - factory-artifacts:/artifacts
+      - vault:/vault
+
+  monitor:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.monitor
+    container_name: monitor
+    user: "0:0"
+    depends_on:
+      tor-client:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      migrate-config:
+        condition: service_completed_successfully
+    environment:
+      MONITOR_ADDR: 0.0.0.0:8090
+      # Config store on the shared Postgres as the `monitor` role (ADR 0004). Credentials
+      # come from deploy/.env (gitignored), inlined into the DSN. SQLite stays the fallback
+      # (set MONITOR_DB to a file path instead of a postgres:// URL).
+      MONITOR_DB: postgres://${MONITOR_DB_USER:?set in deploy/.env}:${MONITOR_DB_PASSWORD:?set in deploy/.env}@postgres:5432/config?sslmode=disable
+      MONITOR_PROBE_INTERVAL: 60s
+      # Same-host seam: dial the registry over plain HTTP (co-located, no transport
+      # auth; see docs/architecture/07_deployment_view.md).
+      MONITOR_REGISTRY_URL: http://builder:8080
+      MONITOR_SOCKS5: tor-client:9050
+      MONITOR_SYNC_INTERVAL: 30s
+    networks: [ops-net, seam]
+    # Loopback-only: the operator's monitor.v1 (Connect) seam, never exposed beyond the host.
+    ports:
+      - "127.0.0.1:8090:8090"
+
+  tor-client:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.tor-client
+    container_name: tor-client
+    user: "0:0"
+    networks: [ops-net]
+    # Loopback-only: this is an open proxy onto the credential-holding tor client.
+    ports:
+      - "127.0.0.1:9050:9050"
+    volumes:
+      # Read-only: the watcher reads credentials and revocation markers; the builder
+      # is the sole writer (ADR 0006).
+      - vault:/vault:ro
+      - tor-data:/var/lib/tor
+
+  # ADR 0004: one shared Postgres for the Factory and Monitor. The factory uses the
+  # `trust` database as the `factory` role; the monitor uses `config` as the `monitor`
+  # role (both created by postgres-init.sh). Credentials come from deploy/.env
+  # (gitignored), never committed in this file.
+  postgres:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.postgres
+    container_name: postgres
+    # Rootless-podman dev override (same as the other services): run as container-root so
+    # the db-data named volume's perms line up. The entrypoint drops to the postgres user.
+    user: "0:0"
+    environment:
+      # Credentials from deploy/.env via compose interpolation. The baked-in init script
+      # reads the FACTORY_/MONITOR_ vars to create the two roles + their databases.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in deploy/.env}
+      FACTORY_DB_USER: ${FACTORY_DB_USER:?set in deploy/.env}
+      FACTORY_DB_PASSWORD: ${FACTORY_DB_PASSWORD:?set in deploy/.env}
+      MONITOR_DB_USER: ${MONITOR_DB_USER:?set in deploy/.env}
+      MONITOR_DB_PASSWORD: ${MONITOR_DB_PASSWORD:?set in deploy/.env}
+    networks: [seam]
+    # Dev-only: bind to loopback so local DB GUIs (psql / Beekeeper / DBeaver / the VS Code
+    # PostgreSQL extension) can connect. Not exposed beyond the host; drop for a hardened deploy.
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  migrate-trust:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.migrate
+    container_name: migrate-trust
+    user: "0:0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--dir", "/db/trust/migrations"]
+    environment:
+      MIGRATE_DSN: postgres://${FACTORY_DB_USER:?set in deploy/.env}:${FACTORY_DB_PASSWORD:?set in deploy/.env}@postgres:5432/trust?sslmode=disable
+    networks: [seam]
+
+  migrate-config:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.migrate
+    container_name: migrate-config
+    user: "0:0"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--dir", "/db/config/migrations"]
+    environment:
+      MIGRATE_DSN: postgres://${MONITOR_DB_USER:?set in deploy/.env}:${MONITOR_DB_PASSWORD:?set in deploy/.env}@postgres:5432/config?sslmode=disable
+    networks: [seam]
+
+networks:
+  ops-net:
+    name: ops-net
+  seam:
+    name: seam
+
+volumes:
+  factory-artifacts: { name: factory-artifacts }
+  tor-data: { name: tor-data }
+  vault: { name: vault }
+  db-data: { name: db-data }

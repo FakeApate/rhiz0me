@@ -1,0 +1,113 @@
+# Cross-cutting Concepts
+
+**Status:** authoritative
+
+## Hash-anchored integrity
+
+A `Node` binary runs unattended on an untrusted host, so the system rejects any binary it did
+not certify. A running binary cannot verify itself, so the trust root sits outside the node.
+The `Factory`'s `Trust DB` certifies each manifest, the manifest certifies the binary by
+SHA-256, and any mismatch is rejected. The `Factory` is the trust root; the node binary carries
+no self-signature. See
+[hash-anchored integrity](../decisions/0005-hash-anchored-integrity-with-ed25519.md).
+
+The node accepts no runtime payload, so there is no second signing key, no embedded verifier,
+and no seed to custody or rotate. The config it accepts is data, not code.
+
+## Least-privilege credential handling
+
+Each `Node` has one client credential, the Tor client-auth private key
+(`<id>.auth_private`). The `Factory` writes it to the shared `Vault` write-only and keeps no
+copy, the `Tor Client` reads it read-only, and the `Monitor` never mounts it. A revoke adds a
+`<id>.revoked` marker instead of deleting the file. The credential never crosses the network. The public line is embedded in the node binary; the private line is the
+access credential handed to the operator's Tor client.
+
+The Tor client-auth key is the discovery credential: losing it exposes the node to the holder,
+so the Monitor stays credential-agnostic. See
+[write-only credential deposit](../decisions/0006-write-only-credential-deposit.md).
+
+## Restricted discovery
+
+A `Node` is a Tor v3 onion service with a pre-minted identity, so its `.onion` address is known
+before it ships. Tor client authorization restricts discovery to the holder of the matching
+credential, so a node stays hidden from anyone else. See
+[decentralized access via Tor v3 onion services](../decisions/0001-decentralized-access-via-tor-onion-services.md).
+
+## Transport split
+
+The service-to-service seams use Connect with typed protobuf contracts. The `Monitor`-to-`Node`
+link uses JSON over Tor instead, which keeps the node small with no extra serialization runtime.
+Tor is the only transport on the node link. See
+[gRPC for service-to-service seams](../decisions/0002-grpc-for-service-seams.md) and
+[JSON over Tor for the node link](../decisions/0003-json-over-tor-for-node-link.md).
+
+## Diskless state
+
+The node persists nothing about its operation. `Config` holds `ports` and `inventory` in a
+`RwLock` in process memory. Tor state and cache live under a runtime directory that the node
+recreates on start. A restart loses the config, so the `Monitor` re-pushes desired config on the
+next successful probe. The vault holds the only durable per-node secret, and it lives outside
+the node.
+
+## Config push and reconciliation
+
+The `Monitor` is the durable source of intent for a node's config (`ports`, `inventory`).
+`PushConfig` writes the desired row, then applies it over Tor. If the node is unreachable, the
+write succeeds and the response is `pending`; the prober re-applies the intent on the next
+successful probe. A config push is an idempotent full-state replace, and convergence is confirmed
+by the next health read-back of the echoed `ports` and `inventory`.
+
+A node that rejects a well-formed config (a bad target, an unknown field, a mapping on the
+management port 80) is recorded with `last_error` and skipped until the operator edits the
+intent. A transient transport failure sets no error and is retried on the next tick. This gives
+a durable, self-healing configuration with no node-side persistence.
+
+## Port proxy
+
+The management port 80 carries the JSON control plane. Every other onion virtual port is a
+proxy key. A `host:port` target is a raw byte splice. An `http://host:port` target terminates
+HTTP, rewrites the `Host` header to the target, and forwards the request, including WebSocket
+upgrades. The target must be `host:port` or `http://host:port`; a scheme-prefixed value is how the
+operator selects forwarding rather than splicing. The proxy reads the current config on every
+connection, so a config push takes effect without a restart.
+
+## Build history mirror
+
+The `Factory` keeps build jobs and their summaries in memory and retains terminal jobs for its
+lifetime. The `Monitor` polls `factory.v1.ListJobs` on the sync interval and upserts each
+summary into `builds` (dual backend), keyed by `job_id`, with the Factory's timestamps. The
+mirror is the durable history:
+
+- It survives a Monitor restart, and the operator can read it while the Factory is down.
+- It survives a Factory restart only up to the last successful poll. A job that finished after
+  the last poll, or is in flight when the Factory restarts, is absent; the operator re-mints.
+- It carries state, timing, and error. Build log text is streamed live by `WatchJob` and is not
+  persisted, on either side.
+
+## Static binary and build hygiene
+
+A `Node` ships as a fully static `musl` binary, built with `cargo-zigbuild`, so it runs on any
+Linux host without a glibc version dependency. The release profile is size-oriented: `opt-level
+= "z"`, fat LTO, `panic = "abort"`, `strip`, overflow checks on. Prod additionally:
+
+- remaps the repo root, `CARGO_HOME`, and the Rust sysroot to stable placeholders, so panic
+  `file!()` strings carry no build-machine paths;
+- disables the ELF build-id note (a per-build fingerprint);
+- removes the `.comment` section (compiler version strings) with `objcopy`, best effort.
+
+A debug profile (`dbg`) keeps symbols and enables `debug-logging` (tracing to stderr, request
+logging, config dumps). Prod is silent by design: no stdout, no stderr, no panics.
+
+## Contract evolution
+
+The service seams are protobuf, and changes are additive: new fields and new RPCs, with enum
+zero values treated as defaults. The shared seam major lives in `services/contract`; the Factory
+advertises it on every record and the Monitor fails closed on a newer major rather than
+misinterpreting a record. Removed RPCs leave their tags reserved.
+
+The node link is JSON without a generator. `contracts/node-protocol/messages.schema.json` is
+the written contract; the Rust wire type and the Go projection are hand-maintained, and
+conformance tests on both sides assert that a fully populated value serializes exactly the
+schema's property set. The Rust config uses `deny_unknown_fields`, so an unexpected field is a
+rejection, not a silent ignore. Adding a field means updating the schema, the Rust type, the Go
+type, and both tests in the same change.
