@@ -4,15 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/lipgloss/v2"
-
 	"github.com/fakeapate/rhiz0me/operator/console"
-)
-
-var (
-	errStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
-	faintStyle = lipgloss.NewStyle().Faint(true)
-	titleStyle = lipgloss.NewStyle().Bold(true)
 )
 
 // statusText is the connection part of the status bar: the factory sync state, then

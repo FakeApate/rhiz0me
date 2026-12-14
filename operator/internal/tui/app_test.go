@@ -381,3 +381,15 @@ func TestPaneKeysLeaveActionLettersFree(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyFocusedPaneTableIsFocused(t *testing.T) {
+	core := startCore(t, "n1")
+	a, _ := send(newApp(Deps{Core: core}), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
+	if !a.home.list.Focused() || a.home.detail.table.Focused() {
+		t.Fatal("list should be the only focused table at start")
+	}
+	a, _ = send(a, press("enter"))
+	if a.home.list.Focused() || !a.home.detail.table.Focused() {
+		t.Fatal("enter should move focus to the detail table only")
+	}
+}

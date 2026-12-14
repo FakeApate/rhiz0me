@@ -188,7 +188,7 @@ func (e eventsModel) view() string {
 	if e.paneOpen {
 		body += "\n" + faintStyle.Render("event "+strconv.FormatInt(e.paneID, 10)+" data (esc closes)") + "\n" + e.pane.View()
 	}
-	return pane(e.width, e.height, head+"\n"+body)
+	return framePane(e.width, e.height, true, head+"\n"+body)
 }
 
 // clock is the local time of an RFC 3339 timestamp, "-" when it does not parse.

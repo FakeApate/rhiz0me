@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/table"
 	"github.com/fakeapate/rhiz0me/operator/console"
 )
 
@@ -54,5 +55,16 @@ func TestNodeRow(t *testing.T) {
 	}
 	if g := glyph(console.NodeView{Lifecycle: "active"}); g != "?" {
 		t.Fatalf("unknown glyph %q", g)
+	}
+}
+
+func TestStyleRowColorsOnlyDot(t *testing.T) {
+	cells := []string{"●", "n1", "active", "12ms", "3s"}
+	got := styleRow(console.NodeView{ID: "n1", Reachability: "unreachable"}, slices.Clone(cells))
+	if got[0] == cells[0] {
+		t.Fatal("dot not coloured")
+	}
+	if !slices.Equal(got[1:], table.Row(cells[1:])) {
+		t.Fatalf("cells after the dot styled: %q", got[1:])
 	}
 }

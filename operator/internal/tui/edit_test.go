@@ -296,8 +296,8 @@ func TestNodeRemovedDropsStage(t *testing.T) {
 	if a.overlay != nil {
 		t.Fatal("form for the removed node is still open")
 	}
-	if a.home.detailOpen || stageCount(a) != 0 {
-		t.Fatalf("detail open %v, count %d", a.home.detailOpen, stageCount(a))
+	if a.home.focus == paneDetail || stageCount(a) != 0 {
+		t.Fatalf("detail open %v, count %d", a.home.focus == paneDetail, stageCount(a))
 	}
 	if c := content(a); !strings.Contains(c, "n1") || !strings.Contains(c, "removed") {
 		t.Fatalf("status bar lacks the removal notice:\n%s", c)

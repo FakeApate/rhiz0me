@@ -60,8 +60,8 @@ func TestEventsScreen(t *testing.T) {
 	a, _ = send(a, press("up"))  // event 2, node n2
 	a, cmd := send(a, press("o"))
 	a, _ = send(a, cmd())
-	if a.screen != screenHome || a.home.selected != "n2" || !a.home.detailOpen {
-		t.Fatalf("screen %v, selected %q, open %v", a.screen, a.home.selected, a.home.detailOpen)
+	if a.screen != screenHome || a.home.selected != "n2" || a.home.focus != paneDetail {
+		t.Fatalf("screen %v, selected %q, open %v", a.screen, a.home.selected, a.home.focus == paneDetail)
 	}
 }
 

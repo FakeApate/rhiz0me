@@ -79,7 +79,7 @@ func (a *app) updateActionKeys() {
 	a.keys.Builds.SetEnabled(home)
 	a.keys.Events.SetEnabled(home)
 	d := a.home.detail
-	detail := ok && a.home.detailOpen
+	detail := ok && a.home.focus == paneDetail
 	cfg := detail && d.tab <= tabInventory
 	a.keys.Add.SetEnabled(cfg)
 	a.keys.Remove.SetEnabled(cfg)

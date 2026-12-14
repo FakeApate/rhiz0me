@@ -317,7 +317,7 @@ func (b buildModel) view() string {
 			body = faintStyle.Render(b.note)
 		}
 	}
-	return pane(b.width, b.height, head+"\n\n"+body)
+	return framePane(b.width, b.height, true, head+"\n\n"+body)
 }
 
 // buildsModel is the build list from the Monitor's mirrored history.
@@ -395,7 +395,7 @@ func (m buildsModel) view() string {
 	case m.loading:
 		head += "  " + faintStyle.Render("loading...")
 	}
-	return pane(m.width, m.height, head+"\n"+m.table.View())
+	return framePane(m.width, m.height, true, head+"\n"+m.table.View())
 }
 
 // openMint opens the mint dialog, or says why it cannot.
