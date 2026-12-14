@@ -226,12 +226,14 @@ func TestRevocationBeatsSessionResumption(t *testing.T) {
 		t.Fatal(err)
 	}
 	ccfg.ClientSessionCache = tls.NewLRUClientSessionCache(4)
+	var resumed bool
 	dial := func() error {
 		c, err := tls.Dial("tcp", ln.Addr().String(), ccfg)
 		if err != nil {
 			return err
 		}
 		defer c.Close()
+		resumed = c.ConnectionState().DidResume
 		if _, err := c.Write([]byte("x")); err != nil {
 			return err
 		}
@@ -243,6 +245,9 @@ func TestRevocationBeatsSessionResumption(t *testing.T) {
 	}
 	if err := dial(); err != nil { // second dial resumes
 		t.Fatal(err)
+	}
+	if !resumed {
+		t.Fatal("second dial did not resume; the test proves nothing")
 	}
 	if err := os.WriteFile(pinFile, nil, 0o644); err != nil {
 		t.Fatal(err)

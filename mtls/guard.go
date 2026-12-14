@@ -95,8 +95,15 @@ func (g *Guard) sweep() {
 		}
 	}
 	g.mu.Unlock()
+	// Close concurrently: tls.Conn.Close can block for seconds on an unresponsive peer.
+	var wg sync.WaitGroup
 	for tc, name := range revoked {
-		g.logf("mtls: peer %s revoked, closing connection", name)
-		tc.Close()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			g.logf("mtls: peer %s revoked, closing connection", name)
+			tc.Close()
+		}()
 	}
+	wg.Wait()
 }
