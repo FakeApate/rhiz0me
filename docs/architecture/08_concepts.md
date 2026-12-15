@@ -8,8 +8,8 @@ A `Node` binary runs unattended on an untrusted host, so the system rejects any 
 not certify. A running binary cannot verify itself, so the trust root sits outside the node.
 The `Factory`'s `Trust DB` certifies each manifest, the manifest certifies the binary by
 SHA-256, and any mismatch is rejected. The `Factory` is the trust root; the node binary carries
-no self-signature. See
-[hash-anchored integrity](../decisions/0005-hash-anchored-integrity-with-ed25519.md).
+no self-signature, because a tampered binary would skip the check. See
+[hash-anchored integrity](../decisions/0005-hash-anchored-integrity.md).
 
 The node accepts no runtime payload, so there is no second signing key, no embedded verifier,
 and no seed to custody or rotate. The config it accepts is data, not code.
@@ -18,9 +18,16 @@ and no seed to custody or rotate. The config it accepts is data, not code.
 
 Each `Node` has one client credential, the Tor client-auth private key
 (`<id>.auth_private`). The `Factory` writes it to the shared `Vault` write-only and keeps no
-copy, the `Tor Client` reads it read-only, and the `Monitor` never mounts it. A revoke adds a
-`<id>.revoked` marker instead of deleting the file. The credential never crosses the network. The public line is embedded in the node binary; the private line is the
+copy, the `Tor Client` reads it read-only, and the `Monitor` never mounts it. The credential never
+crosses the network. The public line is embedded in the node binary; the private line is the
 access credential handed to the operator's Tor client.
+
+Write-only means create-only. The `Factory` creates the file once, after the node is recorded, and
+never reads, overwrites, or deletes a file in the `Vault`. A revoke creates a `<id>.revoked` marker
+beside the credential, which stays on disk. The `Tor Client` loads credentials only through its
+watcher, which drops every marked one; Tor's own `ClientOnionAuthDir` scan would load revoked
+credentials too. The `Factory` code enforces create-only with an exclusive create. File permissions
+do not, because the `Factory` container mounts the `Vault` read-write.
 
 The Tor client-auth key is the discovery credential: losing it exposes the node to the holder,
 so the Monitor stays credential-agnostic. See
@@ -41,8 +48,22 @@ verified by Ed25519 public key only; certificate fields are ignored. A `Factory`
 and `monitor.key` are generated on first start and read only by their owner, public keys sit in
 the `factory-pub` and `monitor-pub` volumes, and the `operators` list holds `<name> <base64 key>`
 lines read on every handshake. Revoking removes a line, and live connections close within 5
-seconds. There is no plaintext mode. See
-[operator mTLS](../decisions/0009-operator-mtls-with-minted-identity.md).
+seconds. There is no plaintext mode, and no CA, because pinned keys need no signing key to guard.
+
+Anything without a minted key fails the handshake before a byte of HTTP is parsed, so the exposed
+surface of both services is the TLS stack. `/healthz` sits behind the same listener, so a health
+probe needs a minted key too. Minting is an offline CLI on the host and no RPC mints or registers an
+operator, so a stolen operator binary cannot mint another.
+
+Three layers secure the operator seam:
+
+| Layer | Proves | State |
+|---|---|---|
+| WireGuard ([ADR 0007](../decisions/0007-remote-operator-over-wireguard.md)) | the machine | deferred |
+| mTLS with an embedded key | the client is a Rhiz0me binary minted by this `Factory` | built |
+| Person login | the human | later |
+
+See [operator mTLS](../decisions/0009-operator-mtls-with-minted-identity.md).
 
 ## Transport split
 
@@ -86,14 +107,17 @@ connection, so a config push takes effect without a restart.
 
 The `Factory` keeps build jobs and their summaries in memory and retains terminal jobs for its
 lifetime. The `Monitor` polls `factory.v1.ListJobs` on the sync interval and upserts each
-summary into `builds` (dual backend), keyed by `job_id`, with the Factory's timestamps. The
-mirror is the durable history:
+summary into `builds` (dual backend), keyed by `job_id`, with the Factory's timestamps. Each poll
+reconciles the full list, so it needs no cursor; a failed poll leaves the rows intact and retries on
+the next tick. `ListBuilds` reads `builds` and never proxies the `Factory`. The mirror is the durable
+history:
 
 - It survives a Monitor restart, and the operator can read it while the Factory is down.
 - It survives a Factory restart only up to the last successful poll. A job that finished after
   the last poll, or is in flight when the Factory restarts, is absent; the operator re-mints.
 - It carries state, timing, and error. Build log text is streamed live by `WatchJob` and is not
   persisted, on either side.
+- It is operational evidence, not a trust anchor: a compromised `Monitor` can rewrite it.
 
 ## Static binary and build hygiene
 

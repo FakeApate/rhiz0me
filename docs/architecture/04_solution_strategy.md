@@ -20,7 +20,7 @@ The fundamental decisions that shape Rhiz0me. Each links to its ADR in
   ([0004](../decisions/0004-one-shared-postgres.md),
   [0008](../decisions/0008-durable-build-history-mirror.md)).
 - **Integrity and credentials.** A hash-anchored chain (`Trust DB` to manifest to binary)
-  rejects tampering ([0005](../decisions/0005-hash-anchored-integrity-with-ed25519.md)). Each
+  rejects tampering ([0005](../decisions/0005-hash-anchored-integrity.md)). Each
   node's Tor credential is write-only deposited by the `Factory`, read-only for the `Tor Client`,
   and never crosses the network
   ([0006](../decisions/0006-write-only-credential-deposit.md)).
