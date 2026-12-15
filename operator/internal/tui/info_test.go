@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
@@ -58,7 +59,7 @@ func runAllCmds(a app, cmd tea.Cmd) app {
 
 type infoEnv struct {
 	calls   atomic.Int32
-	sysErr  atomic.Bool
+	sysErr  atomic.Bool        // fail the live reads
 	sysinfo *monitorv1.SysInfo // the probe values the roster and node fetch report
 	live    *monitorv1.SysInfo // what GetSysInfo reports
 }
@@ -88,7 +89,16 @@ func newInfoApp(t *testing.T, env *infoEnv, events []*monitorv1.Event, ids ...st
 			if env.sysErr.Load() {
 				return nil, connect.NewError(connect.CodeUnavailable, errors.New("node unreachable"))
 			}
-			return &monitorv1.GetSysInfoResponse{Sysinfo: env.live, Host: map[string]string{"/etc/a": "alpha contents"}}, nil
+			return &monitorv1.GetSysInfoResponse{Sysinfo: env.live}, nil
+		},
+		InventoryFn: func(*monitorv1.GetInventoryRequest) (*monitorv1.GetInventoryResponse, error) {
+			env.calls.Add(1)
+			if env.sysErr.Load() {
+				return nil, connect.NewError(connect.CodeFailedPrecondition,
+					errors.New("this node serves no hardware inventory: mint it again to get one"))
+			}
+			return &monitorv1.GetInventoryResponse{Inventory: &monitorv1.HostInventory{
+				Mainboard: &monitorv1.HostBoard{Vendor: "ASUS", Name: "X570"}}}, nil
 		},
 		EventsFn: func(r *monitorv1.ListEventsRequest) (*monitorv1.ListEventsResponse, error) {
 			var out []*monitorv1.Event
@@ -134,58 +144,58 @@ func TestInventoryFetchesOnFirstOpen(t *testing.T) {
 	}
 }
 
-func TestInventoryContentsStates(t *testing.T) {
+func TestInventoryShowsHardware(t *testing.T) {
+	a, _ := newInfoApp(t, &infoEnv{}, nil, "n1")
+	a, cmd := send(a, press("2"))
+	if c := content(a); !a.home.detail.refreshing || !strings.Contains(c, "fetching") {
+		t.Fatalf("no progress while fetching:\n%s", c)
+	}
+	a = runAll(t, a, cmd)
+	c := content(a)
+	for _, want := range []string{"ASUS X570", "not available", "fetched "} {
+		if !strings.Contains(c, want) {
+			t.Fatalf("missing %q:\n%s", want, c)
+		}
+	}
+}
+
+// Below the side-by-side width the whole message must still be readable.
+func TestInventoryShowsFetchError(t *testing.T) {
+	env := &infoEnv{}
+	env.sysErr.Store(true)
+	for _, w := range []int{120, 70} {
+		a, _ := newInfoApp(t, env, nil, "n1")
+		a, cmd := send(a, tea.WindowSizeMsg{Width: w, Height: 30}, press("2"))
+		a = runAll(t, a, cmd)
+		if c := strings.Join(strings.Fields(strings.ReplaceAll(content(a), "\u2502", " ")), " "); !strings.Contains(c, "mint it again to get one") {
+			t.Fatalf("width %d: error not shown:\n%s", w, content(a))
+		}
+	}
+}
+
+func TestInventoryShowsAgeOfOlderValues(t *testing.T) {
 	env := &infoEnv{}
 	a, _ := newInfoApp(t, env, nil, "n1")
-	env.sysErr.Store(true) // the first fetch fails, so the core has an error and no files
 	a, cmd := send(a, press("2"))
 	a = runAll(t, a, cmd)
-	a, _ = send(a, press("enter"))
-	if a.home.detail.paneOpen {
-		t.Fatal("pane opened without a row")
-	}
-	// An inventory row to open: stage one so the table has a row.
-	a = typeAdd(a, "/etc/a")
-	a, _ = send(a, press("enter"))
-	if c := content(a); !strings.Contains(c, "fetch failed") || !strings.Contains(c, "no contents yet") {
-		t.Fatalf("failed first fetch:\n%s", c)
-	}
-
-	env.sysErr.Store(false)
-	a, cmd = send(a, press("r"))
-	a = runAll(t, a, cmd)
-	if c := content(a); !strings.Contains(c, "alpha contents") || !strings.Contains(c, "fetched ") {
-		t.Fatalf("after fetch:\n%s", c)
-	}
 	env.sysErr.Store(true)
 	a, cmd = send(a, press("r"))
 	a = runAll(t, a, cmd)
 	c := content(a)
-	if !strings.Contains(c, "fetch failed") || !strings.Contains(c, "older contents, fetched") || !strings.Contains(c, "alpha contents") {
-		t.Fatalf("failed refetch:\n%s", c)
+	for _, want := range []string{"ASUS X570", "values from ", "fetch failed"} {
+		if !strings.Contains(c, want) {
+			t.Fatalf("missing %q:\n%s", want, c)
+		}
 	}
-}
-
-func TestInventoryNotFetchedYet(t *testing.T) {
-	d := detailModel{}
-	if got := d.inventoryText("/etc/a", time.Now()); !strings.Contains(got, "not fetched yet, r to fetch") {
-		t.Fatalf("got %q", got)
+	if n := strings.Count(c, "\n") + 1; n > 30 {
+		t.Fatalf("view is %d lines, taller than the terminal", n)
 	}
-}
-
-// typeAdd opens the inventory add form and types path into it.
-func typeAdd(a app, path string) app {
-	a, cmd := send(a, press("a"))
-	a = run(a, cmd)
-	a = typeText(a, path)
-	a, cmd = send(a, press("enter"))
-	return run(a, cmd)
 }
 
 func TestSysinfoRefresh(t *testing.T) {
 	env := &infoEnv{
-		sysinfo: &monitorv1.SysInfo{UptimeS: 60, Load1: 9, User: "probe"},
-		live:    &monitorv1.SysInfo{UptimeS: 7200, Load1: 0.5, Load5: 1.25, Load15: 2, MemUsedPct: 61, User: "rhiz0me"},
+		sysinfo: &monitorv1.SysInfo{UptimeS: proto.Int64(60), Load1: proto.Float64(9), User: "probe"},
+		live:    &monitorv1.SysInfo{UptimeS: proto.Int64(7200), Load1: proto.Float64(0.5), Load5: proto.Float64(1.25), Load15: proto.Float64(2), MemTotalBytes: proto.Uint64(100), MemUsedBytes: proto.Uint64(61), User: "rhiz0me"},
 	}
 	a, _ := newInfoApp(t, env, nil, "n1")
 	a, _ = send(a, press("3"))
@@ -205,13 +215,29 @@ func TestSysinfoRefresh(t *testing.T) {
 		t.Fatalf("calls: %d", env.calls.Load())
 	}
 	c := content(a)
-	for _, want := range []string{"2h0m0s", "0.50 1.25 2.00", "61% used", "rhiz0me"} {
+	for _, want := range []string{"2h 0m", "0.50 1.25 2.00", "(61%)", "rhiz0me"} {
 		if !strings.Contains(c, want) {
 			t.Fatalf("missing %q:\n%s", want, c)
 		}
 	}
 	if a.home.detail.refreshing {
 		t.Fatal("still refreshing")
+	}
+}
+
+func TestSysinfoScrolls(t *testing.T) {
+	si := &monitorv1.SysInfo{User: "node"}
+	for i := range 60 {
+		si.Temperatures = append(si.Temperatures, &monitorv1.Temperature{Label: fmt.Sprintf("sensor-%02d", i), Celsius: 40})
+	}
+	a, _ := newInfoApp(t, &infoEnv{sysinfo: si}, nil, "n1")
+	a, _ = send(a, tea.WindowSizeMsg{Width: 120, Height: 24}, press("3"))
+	if c := content(a); strings.Contains(c, "sensor-59") || !strings.Contains(c, "uptime") {
+		t.Fatalf("want the first rows:\n%s", c)
+	}
+	a, _ = send(a, press("G"))
+	if c := content(a); !strings.Contains(c, "sensor-59") {
+		t.Fatalf("G does not reach the last sensor:\n%s", c)
 	}
 }
 
@@ -223,56 +249,6 @@ func TestHealthShowsLatestProbe(t *testing.T) {
 		if !strings.Contains(c, want) {
 			t.Fatalf("missing %q:\n%s", want, c)
 		}
-	}
-}
-
-func TestInventoryShowsFetchingWhileInFlight(t *testing.T) {
-	a, _ := newInfoApp(t, &infoEnv{}, nil, "n1")
-	a, cmd := send(a, press("2"))
-	if !a.home.detail.refreshing {
-		t.Fatal("not refreshing after opening Inventory")
-	}
-	if got := a.home.detail.inventoryText("/etc/a", time.Now()); !strings.Contains(got, "fetching…") {
-		t.Fatalf("got %q", got)
-	}
-	runAll(t, a, cmd)
-}
-
-func TestInventoryEmptyExplainsItself(t *testing.T) {
-	a, _ := newInfoApp(t, &infoEnv{}, nil, "n1")
-	a, cmd := send(a, press("2"))
-	a = runAll(t, a, cmd)
-	if c := content(a); !strings.Contains(c, "no files configured") {
-		t.Fatalf("empty inventory has no explanation:\n%s", c)
-	}
-}
-
-// A path added after the first fetch is missing from the cached contents.
-func TestInventoryOpenFetchesMissingContents(t *testing.T) {
-	env := &infoEnv{}
-	a, _ := newInfoApp(t, env, nil, "n1")
-	a, cmd := send(a, press("2"))
-	a = runAll(t, a, cmd)
-	a = typeAdd(a, "/etc/b")
-	a, cmd = send(a, press("enter"))
-	a, cmd = send(a, cmd())
-	if c := content(a); !strings.Contains(c, "fetching") {
-		t.Fatalf("no progress shown:\n%s", c)
-	}
-	a = runAll(t, a, cmd)
-	if env.calls.Load() != 2 {
-		t.Fatalf("calls after opening a missing path: %d, want 2", env.calls.Load())
-	}
-	if c := content(a); !strings.Contains(c, "no contents for /etc/b") {
-		t.Fatalf("missing contents not reported:\n%s", c)
-	}
-
-	a = typeAdd(a, "/etc/a")                               // the fake returns this one, so it is cached
-	a, _ = send(a, press("esc"), press("up"), press("up")) // esc gives the keys back to the table
-	_, cmd = send(a, press("enter"))
-	runAll(t, a, cmd)
-	if env.calls.Load() != 2 {
-		t.Fatalf("cached path fetched again: %d calls", env.calls.Load())
 	}
 }
 
@@ -289,14 +265,11 @@ func TestSplitPane(t *testing.T) {
 	}
 }
 
-// openFile opens Inventory and the contents pane of /etc/a, which the fake returns.
-func openFile(t *testing.T, env *infoEnv) app {
+// openEvent opens the data pane of the node's one event.
+func openEvent(t *testing.T, data string) app {
 	t.Helper()
-	a, _ := newInfoApp(t, env, nil, "n1")
-	a, cmd := send(a, press("2"))
-	a = runAll(t, a, cmd)
-	a = typeAdd(a, "/etc/a")
-	a, _ = send(a, press("enter"))
+	a, _ := newInfoApp(t, &infoEnv{}, []*monitorv1.Event{{Id: 1, NodeId: "n1", Ts: "2026-01-01T00:00:00Z", Data: data}}, "n1")
+	a, _ = send(a, press("5"), press("enter"))
 	if !a.home.detail.paneOpen {
 		t.Fatal("pane not open")
 	}
@@ -304,7 +277,7 @@ func openFile(t *testing.T, env *infoEnv) app {
 }
 
 func TestOpenPaneFillsTheDetail(t *testing.T) {
-	a := openFile(t, &infoEnv{})
+	a := openEvent(t, "{}")
 	if h := a.home.detail.pane.Height(); h < 15 { // of a 30 line terminal
 		t.Fatalf("pane height %d", h)
 	}
@@ -317,45 +290,12 @@ func TestOpenPaneFillsTheDetail(t *testing.T) {
 	}
 }
 
-func TestOpenFileRefreshes(t *testing.T) {
-	env := &infoEnv{}
-	a := openFile(t, env)
-	tick := func() {
-		t.Helper()
-		var cmd tea.Cmd
-		a, cmd = send(a, tickMsg(time.Now()))
-		a = runAll(t, a, cmd)
-	}
-	tick()
-	if n := env.calls.Load(); n != 1 {
-		t.Fatalf("refreshed before it was due: %d calls", n)
-	}
-	a.nextRefresh = time.Now()
-	env.sysErr.Store(true)
-	tick()
-	tick() // a failure waits for the interval too
-	if n := env.calls.Load(); n != 2 {
-		t.Fatalf("calls after a due refresh: %d, want 2", n)
-	}
-	if c := content(a); a.flashText != "" || !strings.Contains(c, "fetch failed") || !strings.Contains(c, "alpha contents") {
-		t.Fatalf("flash %q, failed refresh:\n%s", a.flashText, c)
-	}
-	a, _ = send(a, press("esc"))
-	a.nextRefresh = time.Now()
-	tick()
-	if n := env.calls.Load(); n != 2 {
-		t.Fatalf("refreshed a closed pane: %d calls", n)
-	}
-}
-
 func TestRefreshKeepsScroll(t *testing.T) {
-	a := openFile(t, &infoEnv{})
+	a := openEvent(t, strings.Repeat("line\n", 100))
 	d := &a.home.detail
-	d.host.Files = map[string]string{"/etc/a": strings.Repeat("line\n", 100)}
-	d.fillPane()
 	d.pane.ScrollDown(20)
-	d.fillPane()
-	if got := d.pane.YOffset(); got != 20 {
+	a, _ = send(a, tickMsg(time.Now()))
+	if got := a.home.detail.pane.YOffset(); got != 20 {
 		t.Fatalf("offset %d after a refresh, want 20", got)
 	}
 }

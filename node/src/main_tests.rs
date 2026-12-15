@@ -55,14 +55,15 @@ async fn get_returns_default_config() {
     let body = get_json(&app, &control_uri()).await;
     assert_eq!(body["ports"], serde_json::json!({}));
     assert!(body["user"].is_string());
-    assert!(body["host"].is_object());
+    assert!(body["stats"]["uptime_s"].is_number());
+    assert!(body.get("host").is_none());
     assert!(body.get("nonce").is_none());
 }
 
 #[tokio::test]
 async fn post_round_trips_config() {
     let app = control_router(temp_state());
-    let body = r#"{"ports":{"8080":"127.0.0.1:3000"},"inventory":["/etc/hostname"]}"#;
+    let body = r#"{"ports":{"8080":"127.0.0.1:3000"}}"#;
     let (status, saved) = post_json(&app, &control_uri(), body).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(saved["ports"]["8080"], "127.0.0.1:3000");
@@ -77,7 +78,7 @@ async fn post_round_trips_config() {
 #[tokio::test]
 async fn post_persists_for_next_get() {
     let app = control_router(temp_state());
-    let body = r#"{"ports":{"8080":"127.0.0.1:3000"},"inventory":[]}"#;
+    let body = r#"{"ports":{"8080":"127.0.0.1:3000"}}"#;
     let (status, _) = post_json(&app, &control_uri(), body).await;
     assert_eq!(status, StatusCode::OK);
     let got = get_json(&app, &control_uri()).await;
@@ -105,25 +106,12 @@ async fn post_rejects_unknown_field() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-#[tokio::test]
-async fn sysinfo_reads_configured_sources() {
-    let path = std::env::temp_dir().join(format!("rhiz0me-node-sysinfo-{}", std::process::id()));
-    std::fs::write(&path, "hello-inventory\n").unwrap();
-    let state = temp_state();
-    state.config.write().await.inventory = vec![path.display().to_string()];
-    let app = control_router(state);
-    let body = get_json(&app, &format!("/{NODE_ID}/sysinfo")).await;
-    assert_eq!(body[path.display().to_string()], "hello-inventory\n");
-    let _ = std::fs::remove_file(path);
-}
-
 #[test]
 fn config_from_wire_validates_targets() {
     let wire = wire::NodeConfig {
         ports: [("8080".to_string(), "http://127.0.0.1:3000".to_string())]
             .into_iter()
             .collect(),
-        inventory: vec![],
     };
     let cfg = config_from_wire(wire).expect("valid");
     assert_eq!(cfg.ports.get(&8080).unwrap(), "http://127.0.0.1:3000");
@@ -132,7 +120,6 @@ fn config_from_wire_validates_targets() {
         ports: [("8080".to_string(), "127.0.0.1".to_string())]
             .into_iter()
             .collect(),
-        inventory: vec![],
     };
     assert!(config_from_wire(bad).is_err());
 }
@@ -143,7 +130,6 @@ fn wire_ports(pairs: &[(&str, &str)]) -> wire::NodeConfig {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect(),
-        inventory: vec![],
     }
 }
 
@@ -181,17 +167,115 @@ fn config_from_wire_accepts_leading_zero_and_plus() {
     assert!(cfg.ports.contains_key(&8081) && cfg.ports.contains_key(&8082));
 }
 
-// No JSON-schema validator crate is a dependency, so this checks the schema's
-// NodeConfig constraints (required, additionalProperties) against serde's behavior.
-#[test]
-fn node_config_matches_schema() {
+fn schema_def(def: &str) -> serde_json::Value {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../contracts/node-protocol/messages.schema.json"
     );
     let schema: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let def = &schema["$defs"]["NodeConfig"];
+    schema["$defs"][def].clone()
+}
+
+/// Checks that value, with every field set, has exactly the properties of a schema def.
+fn assert_shape(def: &str, value: &serde_json::Value) {
+    let keys = |v: &serde_json::Value| -> Vec<String> {
+        let mut k: Vec<String> = v.as_object().expect(def).keys().cloned().collect();
+        k.sort();
+        k
+    };
+    assert_eq!(keys(value), keys(&schema_def(def)["properties"]), "{def}");
+}
+
+#[test]
+fn health_matches_schema() {
+    let body = serde_json::to_value(HealthResponse {
+        config: wire::NodeConfig {
+            ports: [("8080".to_string(), "127.0.0.1:1".to_string())].into(),
+        },
+        user: "node".to_string(),
+        stats: host::Stats {
+            uptime_s: Some(1),
+            cpu_used_pct: Some(1.0),
+            load1: Some(1.0),
+            load5: Some(1.0),
+            load15: Some(1.0),
+            mem_total_bytes: Some(1),
+            mem_used_bytes: Some(1),
+            swap_total_bytes: Some(1),
+            swap_used_bytes: Some(1),
+            temperatures: vec![host::Temperature::default()],
+        },
+    })
+    .unwrap();
+    assert_shape("HealthResponse", &body);
+    assert_shape("HostStats", &body["stats"]);
+    assert_shape("Temperature", &body["stats"]["temperatures"][0]);
+}
+
+#[test]
+fn inventory_matches_schema() {
+    let s = || Some("x".to_string());
+    let board = || host::Board {
+        vendor: s(),
+        name: s(),
+        version: s(),
+        serial: s(),
+    };
+    let body = serde_json::to_value(host::Inventory {
+        os: host::Os {
+            name: s(),
+            version: s(),
+            kernel: s(),
+            arch: s(),
+        },
+        cpu: host::Cpu {
+            model: s(),
+            cores: Some(1),
+            threads: Some(1),
+        },
+        mem_total_bytes: Some(1),
+        mainboard: board(),
+        product: board(),
+        disks: vec![host::Disk {
+            kind: s(),
+            ..Default::default()
+        }],
+        interfaces: vec![host::Interface::default()],
+    })
+    .unwrap();
+    assert_shape("HostInventory", &body);
+    assert_shape("HostOs", &body["os"]);
+    assert_shape("HostCpu", &body["cpu"]);
+    assert_shape("HostBoard", &body["mainboard"]);
+    assert_shape("HostBoard", &body["product"]);
+    assert_shape("HostDisk", &body["disks"][0]);
+    assert_shape("HostInterface", &body["interfaces"][0]);
+}
+
+#[tokio::test]
+async fn inventory_returns_hardware() {
+    let app = control_router(temp_state());
+    let body = get_json(&app, &format!("/{NODE_ID}/inventory")).await;
+    assert!(body["cpu"]["threads"].is_number(), "{body}");
+}
+
+#[tokio::test]
+async fn no_endpoint_reads_operator_supplied_paths() {
+    let app = control_router(temp_state());
+    let req = Request::builder()
+        .uri(format!("/{NODE_ID}/sysinfo"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
+// No JSON-schema validator crate is a dependency, so this checks the schema's
+// NodeConfig constraints (required, additionalProperties) against serde's behavior.
+#[test]
+fn node_config_matches_schema() {
+    let def = schema_def("NodeConfig");
     assert_eq!(def["additionalProperties"], false);
     assert_eq!(def["required"], serde_json::json!(["ports"]));
     let props: Vec<&str> = def["properties"]
@@ -200,12 +284,12 @@ fn node_config_matches_schema() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(props, ["inventory", "ports"]);
+    assert_eq!(props, ["ports"]);
 
     let parse = |v: serde_json::Value| serde_json::from_value::<wire::NodeConfig>(v);
     assert!(parse(serde_json::json!({"ports": {"8080": "h:1"}})).is_ok());
-    assert!(parse(serde_json::json!({"ports": {}, "inventory": ["/a"]})).is_ok());
+    assert!(parse(serde_json::json!({"ports": {}, "inventory": ["/a"]})).is_err());
     assert!(parse(serde_json::json!({"ports": {}, "extra": 1})).is_err());
-    assert!(parse(serde_json::json!({"inventory": []})).is_err());
+    assert!(parse(serde_json::json!({})).is_err());
     assert!(parse(serde_json::json!({"ports": {"1": 2}})).is_err());
 }

@@ -27,6 +27,7 @@ type Fake struct {
 	ConfigFn         func(*monitorv1.GetConfigRequest) (*monitorv1.GetConfigResponse, error)
 	PushFn           func(*monitorv1.PushConfigRequest) (*monitorv1.PushConfigResponse, error)
 	SysInfoFn        func(*monitorv1.GetSysInfoRequest) (*monitorv1.GetSysInfoResponse, error)
+	InventoryFn      func(*monitorv1.GetInventoryRequest) (*monitorv1.GetInventoryResponse, error)
 }
 
 func (f *Fake) ListNodes(ctx context.Context, r *connect.Request[monitorv1.ListNodesRequest]) (*connect.Response[monitorv1.ListNodesResponse], error) {
@@ -126,6 +127,17 @@ func (f *Fake) GetSysInfo(ctx context.Context, r *connect.Request[monitorv1.GetS
 		return f.UnimplementedMonitorServiceHandler.GetSysInfo(ctx, r)
 	}
 	m, err := f.SysInfoFn(r.Msg)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(m), nil
+}
+
+func (f *Fake) GetInventory(ctx context.Context, r *connect.Request[monitorv1.GetInventoryRequest]) (*connect.Response[monitorv1.GetInventoryResponse], error) {
+	if f.InventoryFn == nil {
+		return f.UnimplementedMonitorServiceHandler.GetInventory(ctx, r)
+	}
+	m, err := f.InventoryFn(r.Msg)
 	if err != nil {
 		return nil, err
 	}

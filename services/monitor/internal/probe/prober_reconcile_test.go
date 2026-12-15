@@ -18,11 +18,10 @@ import (
 // a push), POST replaces it (or, when reject is set, declines with 400). It counts
 // pushes so a test can assert the reconciler pushed exactly when it should.
 type reconcileNode struct {
-	mu        sync.Mutex
-	ports     map[string]string
-	inventory []string
-	posts     int
-	reject    bool
+	mu     sync.Mutex
+	ports  map[string]string
+	posts  int
+	reject bool
 }
 
 func (n *reconcileNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -30,9 +29,7 @@ func (n *reconcileNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer n.mu.Unlock()
 	switch r.Method {
 	case http.MethodGet:
-		_ = json.NewEncoder(w).Encode(model.HealthPayload{NodeConfig: model.NodeConfig{
-			Ports: n.ports, Inventory: n.inventory,
-		}})
+		_ = json.NewEncoder(w).Encode(model.HealthPayload{NodeConfig: model.NodeConfig{Ports: n.ports}})
 	case http.MethodPost:
 		n.posts++
 		if n.reject {
@@ -46,15 +43,8 @@ func (n *reconcileNode) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		n.ports = cfg.Ports
-		n.inventory = cfg.Inventory
 		_ = json.NewEncoder(w).Encode(cfg)
 	}
-}
-
-func (n *reconcileNode) inventoryList() []string {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.inventory
 }
 
 func (n *reconcileNode) postCount() int {
@@ -112,37 +102,6 @@ func TestProberReconcileAppliesDesired(t *testing.T) {
 	}
 
 	// Converged: a second probe sees observed == desired and does not re-push.
-	p.probeAll(ctx)
-	if node.postCount() != 1 {
-		t.Fatalf("expected no re-push once converged, got %d posts", node.postCount())
-	}
-}
-
-// Inventory drift reconciles like port drift: a node whose observed inventory differs
-// from the operator's desired list (e.g. booted empty after a restart) is pushed the
-// desired inventory and then stops being re-pushed once converged.
-func TestProberReconcileAppliesDesiredInventory(t *testing.T) {
-	node := &reconcileNode{ports: map[string]string{}} // booted empty: no inventory
-	srv := httptest.NewServer(node)
-	defer srv.Close()
-
-	s := openTestStore(t)
-	ctx := context.Background()
-	s.UpsertNodes(ctx, []model.NodeRecord{probeNode("n1", hostOf(srv.URL))})
-	if err := s.SetDesired(ctx, "n1", model.NodeConfig{Inventory: []string{"/proc/cpuinfo"}}); err != nil {
-		t.Fatal(err)
-	}
-	p := reconcileProber(t, s, nil)
-
-	p.probeAll(ctx) // inventory drift detected -> reconcile pushes desired
-	if node.postCount() != 1 {
-		t.Fatalf("expected one reconcile push, got %d", node.postCount())
-	}
-	if got := node.inventoryList(); len(got) != 1 || got[0] != "/proc/cpuinfo" {
-		t.Fatalf("node inventory not reconciled: %+v", got)
-	}
-
-	// Converged: a second probe sees observed == desired inventory and does not re-push.
 	p.probeAll(ctx)
 	if node.postCount() != 1 {
 		t.Fatalf("expected no re-push once converged, got %d posts", node.postCount())

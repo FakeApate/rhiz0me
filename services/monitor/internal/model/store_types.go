@@ -13,13 +13,11 @@ type SyncState struct {
 	LastError  string `json:"lastError"`
 }
 
-// DesiredConfig is a node's intended runtime config (ports + inventory source list)
-// plus reconcile bookkeeping. UpdatedAt moves on every operator edit;
+// DesiredConfig is a node's intended runtime config (ports) plus reconcile bookkeeping. UpdatedAt moves on every operator edit;
 // AppliedAt/AttemptedAt/LastError record the last reconcile attempt so a rejected
 // desired backs off until edited again.
 type DesiredConfig struct {
 	Ports       map[string]string
-	Inventory   []string
 	UpdatedAt   string
 	AppliedAt   string
 	AttemptedAt string

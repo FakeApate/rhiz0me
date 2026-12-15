@@ -7,7 +7,6 @@ package console
 import (
 	"context"
 	"errors"
-	"maps"
 	"sort"
 	"sync"
 	"time"
@@ -19,20 +18,14 @@ import (
 
 // ConfigView is a node's config (current or desired) for rendering.
 type ConfigView struct {
-	Ports     map[string]string
-	Inventory []string
+	Ports map[string]string
 }
 
-// SysInfoView is the node's last-observed host metrics; Present distinguishes
-// "absent" from "all zero".
+// SysInfoView is the node's last-observed host telemetry. Present is false until the node
+// was probed.
 type SysInfoView struct {
-	Present    bool
-	UptimeS    int64
-	Load1      float64
-	Load5      float64
-	Load15     float64
-	MemUsedPct float64
-	User       string // the OS user the node process runs as, as the node reports it
+	Present bool
+	Facts   []Fact
 }
 
 // NodeView is the render-ready monitoring view of one node.
@@ -124,17 +117,17 @@ type Core struct {
 	lastSyncedAt      string
 
 	focused     string
-	hostSources map[string]HostSourcesView
+	inventories map[string]InventoryView
 	focusWake   chan struct{}
 
 	updates chan struct{}
 }
 
-// HostSourcesView is the cached raw host inventory of one node.
-type HostSourcesView struct {
-	Files     map[string]string
+// InventoryView is the cached hardware inventory of one node.
+type InventoryView struct {
+	Facts     []Fact
 	FetchedAt time.Time
-	Err       string
+	Err       string // the last fetch error; older Facts stay
 }
 
 // Option configures a Core.
@@ -187,7 +180,7 @@ func New(mc *client.MonitorClient, opts ...Option) *Core {
 		backoff:     2 * time.Second,
 		syncEvery:   defaultSyncInterval,
 		focusEvery:  defaultFocusInterval,
-		hostSources: make(map[string]HostSourcesView),
+		inventories: make(map[string]InventoryView),
 		focusWake:   make(chan struct{}, 1),
 		eventCap:    defaultEventCap,
 		nodes:       make(map[string]NodeView),
@@ -593,14 +586,9 @@ func nodeViewFromProto(n *monitorv1.Node) NodeView {
 	v.Pending = n.GetPending()
 	v.ConfigError = n.GetConfigError()
 	if si := n.GetSysinfo(); si != nil {
-		v.SysInfo = sysInfoView(si)
+		v.SysInfo = SysInfoView{Present: true, Facts: SysInfoFacts(si)}
 	}
 	return v
-}
-
-func sysInfoView(si *monitorv1.SysInfo) SysInfoView {
-	return SysInfoView{Present: true, UptimeS: si.GetUptimeS(), Load1: si.GetLoad1(),
-		Load5: si.GetLoad5(), Load15: si.GetLoad15(), MemUsedPct: si.GetMemUsedPct(), User: si.GetUser()}
 }
 
 // archStr / platformStr map the factory record's enums to the contract's string
@@ -629,8 +617,7 @@ func configViewFromProto(c *monitorv1.NodeConfig) ConfigView {
 		return ConfigView{}
 	}
 	return ConfigView{
-		Ports:     c.GetPorts(),
-		Inventory: c.GetInventory(),
+		Ports: c.GetPorts(),
 	}
 }
 
@@ -640,16 +627,14 @@ func configViewFromProto(c *monitorv1.NodeConfig) ConfigView {
 // editor drives this action.
 func (c *Core) PushConfig(ctx context.Context, id string, cfg ConfigView) (ConfigView, bool, error) {
 	out, pending, err := c.mc.PushConfig(ctx, id, &monitorv1.NodeConfig{
-		Ports:     cfg.Ports,
-		Inventory: cfg.Inventory,
+		Ports: cfg.Ports,
 	})
 	if err != nil {
 		return ConfigView{}, false, err
 	}
 	c.refreshNode(ctx, id)
 	return ConfigView{
-		Ports:     out.GetPorts(),
-		Inventory: out.GetInventory(),
+		Ports: out.GetPorts(),
 	}, pending, nil
 }
 
@@ -686,33 +671,43 @@ func lifecycleStr(l factoryv1.Lifecycle) string {
 	return "active"
 }
 
-// RefreshHostSources fetches the node's host inventory and caches it, and stores the
-// live sysinfo from the same response in the node's view. On error the old Files and
-// FetchedAt stay and Err is set.
-func (c *Core) RefreshHostSources(ctx context.Context, id string) error {
+// RefreshSysInfo fetches the node's host telemetry live and stores it in the node's view.
+func (c *Core) RefreshSysInfo(ctx context.Context, id string) error {
 	resp, err := c.mc.GetSysInfo(ctx, id)
+	if err != nil {
+		return err
+	}
 	c.mu.Lock()
-	v := c.hostSources[id]
+	if n, held := c.nodes[id]; held { // a removed node stays removed
+		n.SysInfo = SysInfoView{Present: true, Facts: SysInfoFacts(resp.GetSysinfo())}
+		c.nodes[id] = n
+	}
+	c.mu.Unlock()
+	c.notify()
+	return nil
+}
+
+// RefreshInventory fetches the node's hardware inventory and caches it. On error the older
+// Facts and FetchedAt stay and Err is set.
+func (c *Core) RefreshInventory(ctx context.Context, id string) error {
+	resp, err := c.mc.GetInventory(ctx, id)
+	c.mu.Lock()
+	v := c.inventories[id]
 	if err != nil {
 		v.Err = err.Error()
 	} else {
-		v = HostSourcesView{Files: resp.GetHost(), FetchedAt: time.Now()}
-		if n, held := c.nodes[id]; held && resp.GetSysinfo() != nil { // a removed node stays removed
-			n.SysInfo = sysInfoView(resp.GetSysinfo())
-			c.nodes[id] = n
-		}
+		v = InventoryView{Facts: InventoryFacts(resp.GetInventory()), FetchedAt: time.Now()}
 	}
-	c.hostSources[id] = v
+	c.inventories[id] = v
 	c.mu.Unlock()
 	c.notify()
 	return err
 }
 
-// HostSourcesFor returns the cached inventory; false before any fetch attempt.
-func (c *Core) HostSourcesFor(id string) (HostSourcesView, bool) {
+// InventoryFor returns the cached inventory; false before any fetch attempt.
+func (c *Core) InventoryFor(id string) (InventoryView, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	v, ok := c.hostSources[id]
-	v.Files = maps.Clone(v.Files)
+	v, ok := c.inventories[id]
 	return v, ok
 }

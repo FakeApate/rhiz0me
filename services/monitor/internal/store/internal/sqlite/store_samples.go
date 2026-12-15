@@ -78,16 +78,15 @@ func boolToInt(b bool) int64 {
 // upserting by node id. The prober fills this from the health-check body it
 // already fetches; the gateway also refreshes it on a live read.
 func (s *sqliteStore) RecordConfig(ctx context.Context, nodeID string, cfg model.NodeConfig) error {
-	ports, inventory, err := marshalConfigParts(cfg)
+	ports, err := marshalPorts(cfg.Ports)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	return s.q.UpsertConfig(ctx, dbgen.UpsertConfigParams{
-		NodeID:        nodeID,
-		PortsJson:     ports,
-		InventoryJson: inventory,
-		ObservedAt:    now,
+		NodeID:     nodeID,
+		PortsJson:  ports,
+		ObservedAt: now,
 	})
 }
 
@@ -101,7 +100,11 @@ func (s *sqliteStore) ConfigFor(ctx context.Context, id string) (model.NodeConfi
 	if err != nil {
 		return model.NodeConfig{}, false, err
 	}
-	return decodeConfig(row.PortsJson, row.InventoryJson)
+	ports, err := unmarshalPorts(row)
+	if err != nil {
+		return model.NodeConfig{}, false, err
+	}
+	return model.NodeConfig{Ports: ports}, true, nil
 }
 
 // LatestConfigs returns the last-observed config per node, keyed by node id.
@@ -112,21 +115,13 @@ func (s *sqliteStore) LatestConfigs(ctx context.Context) (map[string]model.NodeC
 	}
 	out := make(map[string]model.NodeConfig)
 	for _, row := range rows {
-		cfg, _, err := decodeConfig(row.PortsJson, row.InventoryJson)
+		ports, err := unmarshalPorts(row.PortsJson)
 		if err != nil {
 			return nil, err
 		}
-		out[row.NodeID] = cfg
+		out[row.NodeID] = model.NodeConfig{Ports: ports}
 	}
 	return out, nil
-}
-
-func decodeConfig(portsJSON, inventoryJSON string) (model.NodeConfig, bool, error) {
-	var cfg model.NodeConfig
-	if err := unmarshalConfigParts(portsJSON, inventoryJSON, &cfg.Ports, &cfg.Inventory); err != nil {
-		return model.NodeConfig{}, false, err
-	}
-	return cfg, true, nil
 }
 
 // RecordSysInfo caches a node's last-observed host telemetry, upserting by node

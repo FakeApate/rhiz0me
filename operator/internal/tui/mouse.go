@@ -157,17 +157,17 @@ func (h homeModel) inList(x, listW int, wide bool) bool {
 // sub-tab line above it, plus the config error line.
 func (d detailModel) tableTop() int {
 	top := 3
-	if d.tab <= tabInventory && d.node != nil && d.node.ConfigError != "" {
+	if d.tab == tabPorts && d.node != nil && d.node.ConfigError != "" {
 		top++
 	}
 	return top
 }
 
 // paneTop is the open sub-pane's first line below the tab bar: the table, the key hint
-// on Ports and Inventory, and the pane's title line sit above it.
+// on Ports, and the pane's title line sit above it.
 func (d detailModel) paneTop() int {
 	top := d.tableTop() + lipgloss.Height(d.table.View()) + 1
-	if d.tab <= tabInventory {
+	if d.tab == tabPorts {
 		top++
 	}
 	return top

@@ -79,13 +79,13 @@ func (a *app) updateActionKeys() {
 	a.keys.Copy.SetEnabled(ok && n.OnionURL != "")
 	d := a.home.detail
 	detail := ok && a.home.focus == paneDetail
-	cfg := detail && d.tab <= tabInventory
+	cfg := detail && d.tab == tabPorts
 	a.keys.Add.SetEnabled(cfg)
 	a.keys.Remove.SetEnabled(cfg)
 	a.keys.Undo.SetEnabled(cfg)
 	a.keys.UndoAll.SetEnabled(cfg)
 	a.keys.Push.SetEnabled(cfg)
-	a.keys.Edit.SetEnabled(detail && d.tab == tabPorts)
+	a.keys.Edit.SetEnabled(cfg)
 	a.keys.Fetch.SetEnabled(detail && (d.tab == tabSysinfo || d.tab == tabInventory))
 	a.keys.OpenNode.SetEnabled(a.active == tabEventsLog)
 }

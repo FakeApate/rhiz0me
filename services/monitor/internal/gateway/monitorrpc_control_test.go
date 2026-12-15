@@ -2,10 +2,10 @@ package gateway
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -21,7 +21,8 @@ import (
 type stubController struct {
 	getCfg  func(string) (model.NodeConfig, error)
 	apply   func(string, model.NodeConfig) (probe.ApplyResult, error)
-	sysinfo func(string) (json.RawMessage, error)
+	sysinfo func(string) (model.SysInfo, error)
+	inv     func(string) (model.HostInventory, error)
 }
 
 func (s stubController) GetConfig(_ context.Context, id string) (model.NodeConfig, error) {
@@ -30,8 +31,11 @@ func (s stubController) GetConfig(_ context.Context, id string) (model.NodeConfi
 func (s stubController) ApplyDesired(_ context.Context, id string, c model.NodeConfig) (probe.ApplyResult, error) {
 	return s.apply(id, c)
 }
-func (s stubController) GetSysInfo(_ context.Context, id string) (json.RawMessage, error) {
+func (s stubController) GetSysInfo(_ context.Context, id string) (model.SysInfo, error) {
 	return s.sysinfo(id)
+}
+func (s stubController) GetInventory(_ context.Context, id string) (model.HostInventory, error) {
+	return s.inv(id)
 }
 
 func controlClient(t *testing.T, ctrl NodeController) monitorv1connect.MonitorServiceClient {
@@ -104,19 +108,57 @@ func TestGetConfigNotFound(t *testing.T) {
 	assertCode(t, err, connect.CodeNotFound)
 }
 
-func TestGetSysInfoParsesAndCarriesHost(t *testing.T) {
-	c := controlClient(t, stubController{sysinfo: func(string) (json.RawMessage, error) {
-		return json.RawMessage(`{"/proc/uptime":"1234.5 0","/etc/hostname":"node-a"}`), nil
+func TestGetSysInfo(t *testing.T) {
+	uptime := int64(1234)
+	c := controlClient(t, stubController{sysinfo: func(string) (model.SysInfo, error) {
+		return model.SysInfo{User: "node", HostStats: model.HostStats{UptimeS: &uptime}}, nil
 	}})
 	resp, err := c.GetSysInfo(context.Background(), connect.NewRequest(&monitorv1.GetSysInfoRequest{Id: "n1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.Msg.GetSysinfo().GetUptimeS() != 1234 {
-		t.Fatalf("parsed sysinfo = %+v", resp.Msg.GetSysinfo())
+	if si := resp.Msg.GetSysinfo(); si.GetUptimeS() != 1234 || si.GetUser() != "node" || si.Load1 != nil {
+		t.Fatalf("sysinfo = %+v", si)
 	}
-	if resp.Msg.GetHost()["/etc/hostname"] != "node-a" {
-		t.Fatalf("host = %+v", resp.Msg.GetHost())
+}
+
+func TestGetInventory(t *testing.T) {
+	threads := uint64(16)
+	c := controlClient(t, stubController{inv: func(string) (model.HostInventory, error) {
+		return model.HostInventory{
+			OS:         model.HostOS{Name: "Fedora", Version: "44", Kernel: "7.3", Arch: "x86_64"},
+			CPU:        model.HostCPU{Model: "Ryzen", Threads: &threads},
+			Mainboard:  model.HostBoard{Vendor: "ASUS", Name: "X570", Version: "1", Serial: "s1"},
+			Product:    model.HostBoard{Name: "Tower"},
+			Disks:      []model.HostDisk{{Device: "/dev/sda1", MountPoint: "/", FileSystem: "ext4", Kind: "ssd", Removable: true, TotalBytes: 9, AvailableBytes: 4}},
+			Interfaces: []model.HostInterface{{Name: "eth0", MAC: "02:00:00:00:00:01"}},
+		}, nil
+	}})
+	resp, err := c.GetInventory(context.Background(), connect.NewRequest(&monitorv1.GetInventoryRequest{Id: "n1"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &monitorv1.HostInventory{
+		Os:         &monitorv1.HostOs{Name: "Fedora", Version: "44", Kernel: "7.3", Arch: "x86_64"},
+		Cpu:        &monitorv1.HostCpu{Model: "Ryzen", Threads: &threads},
+		Mainboard:  &monitorv1.HostBoard{Vendor: "ASUS", Name: "X570", Version: "1", Serial: "s1"},
+		Product:    &monitorv1.HostBoard{Name: "Tower"},
+		Disks:      []*monitorv1.HostDisk{{Device: "/dev/sda1", MountPoint: "/", FileSystem: "ext4", Kind: "ssd", Removable: true, TotalBytes: 9, AvailableBytes: 4}},
+		Interfaces: []*monitorv1.HostInterface{{Name: "eth0", Mac: "02:00:00:00:00:01"}},
+	}
+	if got := resp.Msg.GetInventory(); got.String() != want.String() {
+		t.Fatalf("inventory = %v\nwant %v", got, want)
+	}
+}
+
+func TestGetInventoryFromOlderNode(t *testing.T) {
+	c := controlClient(t, stubController{inv: func(string) (model.HostInventory, error) {
+		return model.HostInventory{}, model.ErrNoInventory
+	}})
+	_, err := c.GetInventory(context.Background(), connect.NewRequest(&monitorv1.GetInventoryRequest{Id: "n1"}))
+	assertCode(t, err, connect.CodeFailedPrecondition)
+	if !strings.Contains(err.Error(), "mint it again") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

@@ -9,9 +9,9 @@ restricted discovery.
   points the build at them through `HS_KEY_PATH`, `HS_CLIENT_AUTH_PATH`, and `NODE_ID`. The
   onion address is known before the binary ships.
 - A JSON control plane on the onion's management port (80), scoped to the node id:
-  - `GET /<id>` returns `HealthResponse`: the current config, host telemetry, and the user.
-  - `POST /<id>` replaces `NodeConfig` (`ports` and `inventory`).
-  - `GET /<id>/sysinfo` returns the configured host source files verbatim.
+  - `GET /<id>` returns `HealthResponse`: the current config, host stats, and the user.
+  - `POST /<id>` replaces `NodeConfig` (`ports`).
+  - `GET /<id>/inventory` returns `HostInventory`: the host's hardware and system.
 - A port proxy. Every other onion virtual port maps through `ports` to an upstream; a bare
   `host:port` is a raw byte splice, an `http://host:port` target forwards HTTP with a rewritten
   `Host` header (and tunnels WebSocket upgrades).
@@ -19,6 +19,16 @@ restricted discovery.
 The node is diskless. Config lives in RAM, and the Tor cache and state live under an ephemeral
 runtime directory recreated on each start. The `Monitor` re-pushes desired config after a
 restart.
+
+## Host facts
+
+`src/host/` reads the host through the `sysinfo` crate and returns typed values. A module per
+operating system holds what the crate does not cover: `runtime_dir`, `load_average`, `is_volume`
+and `is_hardware_interface`. `cfg(target_os)` selects it, and a target without one does not
+compile. A new platform is one module there plus one target triple in the `Factory`.
+
+`sysinfo` is pinned to the version arti uses, so the binary holds one copy. Change it together
+with arti; `cargo tree -i sysinfo` must list one version.
 
 ## Keys and test material
 

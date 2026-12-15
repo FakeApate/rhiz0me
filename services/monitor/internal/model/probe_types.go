@@ -6,6 +6,7 @@ package model
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // ErrNodeUnreachable is returned when the node cannot be reached over Tor.
@@ -21,6 +22,11 @@ var ErrInvalidConfig = errors.New("invalid config")
 type NodeRejected struct {
 	Status int
 	Body   string
+}
+
+// NewNodeRejected returns a rejection with the node's untrusted body cleaned and shortened.
+func NewNodeRejected(status int, body []byte) *NodeRejected {
+	return &NodeRejected{Status: status, Body: strings.TrimSpace(cleanText(string(body)))}
 }
 
 func (e *NodeRejected) Error() string {

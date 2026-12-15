@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
 )
@@ -42,7 +44,7 @@ func TestMonitorConfigSetReservedPortRejected(t *testing.T) {
 func TestMonitorConfigSetNeedsFlags(t *testing.T) {
 	_, err := runErr(t, "monitor", "config", "set", "n1", "--monitor-addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "--clear") {
-		t.Fatalf("empty set must require --port/--inventory or --clear, got %v", err)
+		t.Fatalf("empty set must require --port or --clear, got %v", err)
 	}
 }
 
@@ -57,17 +59,31 @@ func TestMonitorSysInfo(t *testing.T) {
 	addr := monitortest.Start(t, &monitortest.Fake{
 		SysInfoFn: func(*monitorv1.GetSysInfoRequest) (*monitorv1.GetSysInfoResponse, error) {
 			return &monitorv1.GetSysInfoResponse{
-				Sysinfo: &monitorv1.SysInfo{UptimeS: 1234, MemUsedPct: 42},
-				Host:    map[string]string{"/etc/hostname": "node-a"},
+				Sysinfo: &monitorv1.SysInfo{UptimeS: proto.Int64(1234), MemTotalBytes: proto.Uint64(100), MemUsedBytes: proto.Uint64(42)},
 			}, nil
 		},
 	})
 	out := run(t, "monitor", "sysinfo", "n1", "--monitor-addr", addr)
-	if !strings.Contains(out, "1234") {
-		t.Fatalf("sysinfo output: %q", out)
+	for _, want := range []string{"uptime", "20m", "cpu", "not available"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q: %q", want, out)
+		}
 	}
-	raw := run(t, "monitor", "sysinfo", "n1", "--raw", "--monitor-addr", addr)
-	if !strings.Contains(raw, "/etc/hostname") {
-		t.Fatalf("raw sysinfo output: %q", raw)
+}
+
+func TestMonitorInventory(t *testing.T) {
+	addr := monitortest.Start(t, &monitortest.Fake{
+		InventoryFn: func(*monitorv1.GetInventoryRequest) (*monitorv1.GetInventoryResponse, error) {
+			return &monitorv1.GetInventoryResponse{Inventory: &monitorv1.HostInventory{
+				Mainboard: &monitorv1.HostBoard{Vendor: "ASUS", Name: "X570"}}}, nil
+		},
+	})
+	out := run(t, "monitor", "inventory", "n1", "--monitor-addr", addr)
+	if !strings.Contains(out, "ASUS X570") || !strings.Contains(out, "not available") {
+		t.Fatalf("inventory output: %q", out)
+	}
+	if _, err := runErr(t, "monitor", "config", "set", "n1", "--inventory", "/x", "--monitor-addr", addr); err == nil ||
+		!strings.Contains(err.Error(), "unknown flag") {
+		t.Fatalf("--inventory: err = %v, want unknown flag", err)
 	}
 }

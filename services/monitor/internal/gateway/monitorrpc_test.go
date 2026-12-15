@@ -121,7 +121,9 @@ func TestMonitorListNodesCarriesConfigState(t *testing.T) {
 	if err := s.SetDesired(ctx, "n1", model.NodeConfig{Ports: map[string]string{"8443": "127.0.0.1:443"}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RecordSysInfo(ctx, "n1", model.SysInfo{UptimeS: 1234, MemUsedPct: 42}); err != nil {
+	uptime := int64(1234)
+	if err := s.RecordSysInfo(ctx, "n1", model.SysInfo{HostStats: model.HostStats{
+		UptimeS: &uptime, Temperatures: []model.Temperature{{Label: "cpu", Celsius: 47.5}}}}); err != nil {
 		t.Fatal(err)
 	}
 	resp, err := newMonitorClient(t, s, true).ListNodes(ctx, connect.NewRequest(&monitorv1.ListNodesRequest{}))
@@ -140,6 +142,12 @@ func TestMonitorListNodesCarriesConfigState(t *testing.T) {
 	}
 	if n.GetSysinfo().GetUptimeS() != 1234 {
 		t.Fatalf("sysinfo = %+v", n.GetSysinfo())
+	}
+	if n.GetSysinfo().Load1 != nil {
+		t.Fatal("an absent load1 must stay unset")
+	}
+	if ts := n.GetSysinfo().GetTemperatures(); len(ts) != 1 || ts[0].GetLabel() != "cpu" || ts[0].GetCelsius() != 47.5 {
+		t.Fatalf("temperatures = %+v", ts)
 	}
 }
 
@@ -171,7 +179,7 @@ func TestGetNodePendingTracksDivergence(t *testing.T) {
 	if err := s.UpsertNodes(ctx, []model.NodeRecord{rec("n1", "aaaa.onion", "active")}); err != nil {
 		t.Fatal(err)
 	}
-	want := model.NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3000"}, Inventory: []string{"a", "b"}}
+	want := model.NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3000"}}
 	if err := s.SetDesired(ctx, "n1", want); err != nil {
 		t.Fatal(err)
 	}
@@ -187,12 +195,12 @@ func TestGetNodePendingTracksDivergence(t *testing.T) {
 	if !pending() {
 		t.Fatal("never observed: want pending")
 	}
-	diverged := model.NodeConfig{Ports: want.Ports, Inventory: []string{"b", "a"}}
+	diverged := model.NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3001"}}
 	if err := s.RecordConfig(ctx, "n1", diverged); err != nil {
 		t.Fatal(err)
 	}
 	if !pending() {
-		t.Fatal("reordered inventory: want pending")
+		t.Fatal("different target: want pending")
 	}
 	if err := s.RecordConfig(ctx, "n1", want); err != nil {
 		t.Fatal(err)

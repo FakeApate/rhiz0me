@@ -75,19 +75,19 @@ Tor is the only transport on the node link. See
 
 ## Diskless state
 
-The node persists nothing about its operation. `Config` holds `ports` and `inventory` in a
-`RwLock` in process memory. Tor state and cache live under a runtime directory that the node
+The node persists nothing about its operation. `Config` holds `ports` in a `RwLock` in
+process memory. Tor state and cache live under a runtime directory that the node
 recreates on start. A restart loses the config, so the `Monitor` re-pushes desired config on the
 next successful probe. The vault holds the only durable per-node secret, and it lives outside
 the node.
 
 ## Config push and reconciliation
 
-The `Monitor` is the durable source of intent for a node's config (`ports`, `inventory`).
+The `Monitor` is the durable source of intent for a node's config (`ports`).
 `PushConfig` writes the desired row, then applies it over Tor. If the node is unreachable, the
 write succeeds and the response is `pending`; the prober re-applies the intent on the next
 successful probe. A config push is an idempotent full-state replace, and convergence is confirmed
-by the next health read-back of the echoed `ports` and `inventory`.
+by the next health read-back of the echoed `ports`.
 
 A node that rejects a well-formed config (a bad target, an unknown field, a mapping on the
 management port 80) is recorded with `last_error` and skipped until the operator edits the

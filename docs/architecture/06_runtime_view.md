@@ -86,7 +86,7 @@ sequenceDiagram
   M->>TC: reach node (JSON over Tor)
   TC->>K: read client-auth credential (read-only)
   TC->>N: GET /<id> health check
-  N-->>TC: config + host telemetry (/proc uptime, load, memory)
+  N-->>TC: config + host stats (uptime, CPU, load, memory, temperatures)
   TC-->>M: response
   M->>C: cache observed config, host telemetry, and health sample
   M->>C: read desired config (SQL)
@@ -101,9 +101,9 @@ sequenceDiagram
 
 A node that rejects the pushed config (a bad target) is recorded with `last_error` and skipped
 until the operator edits the intent. An unreachable node leaves the intent pending and is
-retried on the next probe. The prober does not read `GET /<id>/sysinfo`; the inventory sources
-are fetched only when the operator calls `GetSysInfo`. The desired config carries only `ports` and `inventory`; a field the
-node does not know is rejected by `deny_unknown_fields`.
+retried on the next probe. The prober does not read `GET /<id>/inventory`; the Monitor fetches
+the hardware inventory when the operator calls `GetInventory` and does not store it. The desired
+config carries only `ports`; a field the node does not know is rejected by `deny_unknown_fields`.
 
 ## Proxy a service
 

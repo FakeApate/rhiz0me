@@ -31,7 +31,7 @@ type editEnv struct {
 
 func (e *editEnv) node(id string) *monitorv1.Node {
 	n := protoNode(id)
-	n.Config = &monitorv1.NodeConfig{Ports: map[string]string{"22": "127.0.0.1:22"}, Inventory: []string{"/etc/a"}}
+	n.Config = &monitorv1.NodeConfig{Ports: map[string]string{"22": "127.0.0.1:22"}}
 	if e.pushed != nil {
 		n.Desired, n.Pending = e.pushed, true
 	}
@@ -194,18 +194,16 @@ func TestUndoAll(t *testing.T) {
 	}
 }
 
-func TestInventoryAddRemove(t *testing.T) {
+func TestInventoryIsReadOnly(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
 	a, _ = send(a, press("2"))
-	a, cmd := send(a, press("a"))
-	a = run(a, cmd)
-	a = typeText(a, "/etc/b")
-	a, cmd = send(a, press("enter"))
-	a = run(a, cmd)
-	a, _ = send(a, press("x"))
-	c := content(a)
-	if stageCount(a) != 2 || !strings.Contains(c, "staged add") || !strings.Contains(c, "staged remove") {
-		t.Fatalf("inventory edits:\n%s", c)
+	for _, k := range []string{"a", "e", "x", "u", "U", "p", "enter"} {
+		var cmd tea.Cmd
+		a, cmd = send(a, press(k))
+		a = run(a, cmd)
+		if a.overlay != nil || stageCount(a) != 0 || a.home.detail.paneOpen {
+			t.Fatalf("%s on Inventory: overlay %v, %d staged, pane %v", k, a.overlay, stageCount(a), a.home.detail.paneOpen)
+		}
 	}
 }
 
@@ -328,11 +326,9 @@ func TestConfigErrorShown(t *testing.T) {
 	n.ConfigError = "bad port map"
 	a.home.snap.Nodes[0] = n
 	a.home.applyFilter()
-	for _, k := range []string{"1", "2"} {
-		a, _ = send(a, press(k))
-		if !strings.Contains(content(a), "bad port map") {
-			t.Fatalf("tab %s lacks the config error:\n%s", k, content(a))
-		}
+	a, _ = send(a, press("1"))
+	if !strings.Contains(content(a), "bad port map") {
+		t.Fatalf("Ports lacks the config error:\n%s", content(a))
 	}
 }
 
@@ -485,7 +481,7 @@ func TestPortsKeyHint(t *testing.T) {
 
 func TestSpinnerTicksReachHomeBehindOverlay(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
-	a.fetching["n1"] = true
+	a.fetching[fetchKey{"n1", a.home.detail.tab}] = true
 	a, _ = send(a, press("?"))
 	_, cmd := send(a, a.home.detail.spin.Tick())
 	if cmd == nil {

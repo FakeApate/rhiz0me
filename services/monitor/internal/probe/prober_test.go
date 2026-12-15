@@ -115,37 +115,45 @@ func TestProbeDialFailureUnreachable(t *testing.T) {
 	}
 }
 
-// The health body ships raw host sources; the prober parses them into the cached
-// SysInfo (load/uptime/memory). meminfo here is 4 GiB total, 1 GiB available -> 75%.
-func TestProbeCachesSysInfo(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/n1" {
-			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-		w.Write([]byte(`{"ports":{"8080":"127.0.0.1:9000"},"host":{` +
-			`"/proc/uptime":"123.45 600.0\n",` +
-			`"/proc/loadavg":"0.10 0.20 0.30 1/200 12345\n",` +
-			`"/proc/meminfo":"MemTotal:    4194304 kB\nMemFree:     500000 kB\nMemAvailable: 1048576 kB\n"` +
-			`}}`))
+func probeOnce(t *testing.T, body string) store.Store {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		io.WriteString(w, body)
 	}))
-	defer srv.Close()
-
+	t.Cleanup(srv.Close)
 	s := openTestStore(t)
 	s.UpsertNodes(context.Background(), []model.NodeRecord{probeNode("n1", hostOf(srv.URL))})
 	newProberFor(t, s, hub.NewHub()).probeAll(context.Background())
+	return s
+}
 
+func TestProberRecordsStats(t *testing.T) {
+	s := probeOnce(t, `{"ports":{},"user":"node","stats":{"uptime_s":42,"mem_total_bytes":4096}}`)
 	si, ok, err := s.SysInfoFor(context.Background(), "n1")
 	if err != nil || !ok {
 		t.Fatalf("sysinfo not cached: ok=%v err=%v", ok, err)
 	}
-	if si.UptimeS != 123 || si.Load1 != 0.10 || si.MemUsedPct != 75 {
-		t.Fatalf("sysinfo wrong: %+v", si)
+	if si.UptimeS == nil || *si.UptimeS != 42 || si.MemTotalBytes == nil || *si.MemTotalBytes != 4096 {
+		t.Fatalf("sysinfo = %+v", si)
 	}
-	// The config sibling is still cached.
-	cfg, ok, _ := s.ConfigFor(context.Background(), "n1")
-	if !ok || cfg.Ports["8080"] != "127.0.0.1:9000" {
-		t.Fatalf("config not cached alongside sysinfo: %+v", cfg)
+	if si.Load1 != nil || si.User != "node" {
+		t.Fatalf("load1 = %v, user = %q", si.Load1, si.User)
+	}
+}
+
+// A node that sends raw files and no stats stays reachable and keeps its ports.
+func TestProberKeepsNodeWithoutStats(t *testing.T) {
+	s := probeOnce(t, `{"ports":{"22":"127.0.0.1:22"},"inventory":["/etc/hostname"],"user":"root","host":{"/proc/uptime":"5.0 1.0"}}`)
+	ctx := context.Background()
+	if sample, ok, _ := s.LatestSample(ctx, "n1"); !ok || !sample.Reachable {
+		t.Fatalf("sample = %+v ok=%v, want reachable", sample, ok)
+	}
+	if cfg, ok, _ := s.ConfigFor(ctx, "n1"); !ok || cfg.Ports["22"] != "127.0.0.1:22" {
+		t.Fatalf("config = %+v ok=%v", cfg, ok)
+	}
+	si, ok, err := s.SysInfoFor(ctx, "n1")
+	if err != nil || !ok || si.User != "root" || si.UptimeS != nil {
+		t.Fatalf("sysinfo = %+v ok=%v err=%v", si, ok, err)
 	}
 }
 

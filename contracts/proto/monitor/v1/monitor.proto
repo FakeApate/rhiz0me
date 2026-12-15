@@ -20,6 +20,7 @@ service MonitorService {
   rpc GetConfig(GetConfigRequest) returns (GetConfigResponse);
   rpc PushConfig(PushConfigRequest) returns (PushConfigResponse);
   rpc GetSysInfo(GetSysInfoRequest) returns (GetSysInfoResponse);
+  rpc GetInventory(GetInventoryRequest) returns (GetInventoryResponse);
 }
 
 enum Reachability {
@@ -118,17 +119,30 @@ enum ChangeKind {
 
 message NodeConfig {
   map<string, string> ports = 1;
-  repeated string inventory = 2;
-  reserved 3, 4;
+  reserved 2, 3, 4;
+  reserved "inventory";
 }
 
+// SysInfo is the host telemetry a node reports. An unset field is a value the host cannot supply.
 message SysInfo {
-  int64 uptime_s = 1;
-  double load1 = 2;
-  double load5 = 3;
-  double load15 = 4;
-  double mem_used_pct = 5;
+  optional int64 uptime_s = 1;
+  optional double load1 = 2;
+  optional double load5 = 3;
+  optional double load15 = 4;
+  reserved 5;
+  reserved "mem_used_pct";
   string user = 6;
+  optional double cpu_used_pct = 7;
+  optional uint64 mem_total_bytes = 8;
+  optional uint64 mem_used_bytes = 9;
+  optional uint64 swap_total_bytes = 10;
+  optional uint64 swap_used_bytes = 11;
+  repeated Temperature temperatures = 12;
+}
+
+message Temperature {
+  string label = 1;
+  double celsius = 2;
 }
 
 message GetConfigRequest { string id = 1; }
@@ -141,5 +155,56 @@ message PushConfigResponse {
 message GetSysInfoRequest { string id = 1; }
 message GetSysInfoResponse {
   SysInfo sysinfo = 1;
-  map<string, string> host = 2;
+  reserved 2;
+  reserved "host";
+}
+
+message GetInventoryRequest { string id = 1; }
+message GetInventoryResponse { HostInventory inventory = 1; }
+
+// HostInventory describes a node's hardware and system. An empty string or an unset field is
+// a value the host cannot supply.
+message HostInventory {
+  HostOs os = 1;
+  HostCpu cpu = 2;
+  optional uint64 mem_total_bytes = 3;
+  HostBoard mainboard = 4;
+  HostBoard product = 5;
+  repeated HostDisk disks = 6;
+  repeated HostInterface interfaces = 7;
+}
+
+message HostOs {
+  string name = 1;
+  string version = 2;
+  string kernel = 3;
+  string arch = 4;
+}
+
+message HostCpu {
+  string model = 1;
+  optional uint64 cores = 2;
+  optional uint64 threads = 3;
+}
+
+message HostBoard {
+  string vendor = 1;
+  string name = 2;
+  string version = 3;
+  string serial = 4;
+}
+
+message HostDisk {
+  string device = 1;
+  string mount_point = 2;
+  string file_system = 3;
+  string kind = 4;
+  bool removable = 5;
+  uint64 total_bytes = 6;
+  uint64 available_bytes = 7;
+}
+
+message HostInterface {
+  string name = 1;
+  string mac = 2;
 }

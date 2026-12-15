@@ -330,8 +330,7 @@ func RunContractTests(t *testing.T, s EstateStore, truncate func(context.Context
 		}
 
 		if err := s.SetDesired(ctx, "dr1", model.NodeConfig{
-			Ports:     map[string]string{"8080": "127.0.0.1:3000", "9000": "127.0.0.1:9000"},
-			Inventory: []string{"/proc/meminfo", "/proc/loadavg"},
+			Ports: map[string]string{"8080": "127.0.0.1:3000", "9000": "127.0.0.1:9000"},
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -341,9 +340,6 @@ func RunContractTests(t *testing.T, s EstateStore, truncate func(context.Context
 		}
 		if len(d.Ports) != 2 || d.Ports["8080"] != "127.0.0.1:3000" {
 			t.Fatalf("ports = %+v", d.Ports)
-		}
-		if len(d.Inventory) != 2 || d.Inventory[0] != "/proc/meminfo" {
-			t.Fatalf("inventory = %+v", d.Inventory)
 		}
 		if d.UpdatedAt == "" {
 			t.Fatal("updated_at should be stamped on set")
@@ -358,9 +354,6 @@ func RunContractTests(t *testing.T, s EstateStore, truncate func(context.Context
 		d, _, _ = s.DesiredConfig(ctx, "dr1")
 		if len(d.Ports) != 1 || d.Ports["8080"] != "127.0.0.1:4000" {
 			t.Fatalf("upsert did not replace the map: %+v", d.Ports)
-		}
-		if len(d.Inventory) != 0 {
-			t.Fatalf("upsert should replace inventory too: %+v", d.Inventory)
 		}
 	})
 
@@ -439,19 +432,43 @@ func RunContractTests(t *testing.T, s EstateStore, truncate func(context.Context
 		}
 	})
 
-	t.Run("ObservedConfigRoundTripsInventory", func(t *testing.T) {
-		if err := s.RecordConfig(ctx, "inv1", model.NodeConfig{
-			Ports:     map[string]string{"8080": "127.0.0.1:3000"},
-			Inventory: []string{"/proc/cpuinfo"},
-		}); err != nil {
+	t.Run("SysInfoKeepsAbsentValues", func(t *testing.T) {
+		uptime, swap := int64(42), uint64(0)
+		if err := s.RecordSysInfo(ctx, "sys1", model.SysInfo{User: "node", HostStats: model.HostStats{
+			UptimeS: &uptime, SwapTotalBytes: &swap,
+			Temperatures: []model.Temperature{{Label: "cpu", Celsius: 47.5}},
+		}}); err != nil {
 			t.Fatal(err)
 		}
-		cfg, ok, err := s.ConfigFor(ctx, "inv1")
+		si, ok, err := s.SysInfoFor(ctx, "sys1")
 		if err != nil || !ok {
-			t.Fatalf("ConfigFor: ok=%v err=%v", ok, err)
+			t.Fatalf("SysInfoFor: ok=%v err=%v", ok, err)
 		}
-		if len(cfg.Inventory) != 1 || cfg.Inventory[0] != "/proc/cpuinfo" {
-			t.Fatalf("observed inventory = %+v", cfg.Inventory)
+		if si.UptimeS == nil || *si.UptimeS != 42 || si.SwapTotalBytes == nil || *si.SwapTotalBytes != 0 {
+			t.Fatalf("set values lost: %+v", si)
+		}
+		if si.Load1 != nil || si.User != "node" {
+			t.Fatalf("load1 = %v, user = %q", si.Load1, si.User)
+		}
+		if len(si.Temperatures) != 1 || si.Temperatures[0] != (model.Temperature{Label: "cpu", Celsius: 47.5}) {
+			t.Fatalf("temperatures = %+v", si.Temperatures)
+		}
+	})
+
+	t.Run("ObservedConfigRoundTrip", func(t *testing.T) {
+		if err := s.RecordConfig(ctx, "obs1", model.NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3000"}}); err != nil {
+			t.Fatal(err)
+		}
+		cfg, ok, err := s.ConfigFor(ctx, "obs1")
+		if err != nil || !ok || cfg.Ports["8080"] != "127.0.0.1:3000" {
+			t.Fatalf("ConfigFor = %+v ok=%v err=%v", cfg, ok, err)
+		}
+		if err := s.RecordConfig(ctx, "obs1", model.NodeConfig{}); err != nil {
+			t.Fatal(err)
+		}
+		cfg, ok, err = s.ConfigFor(ctx, "obs1")
+		if err != nil || !ok || cfg.Ports == nil || len(cfg.Ports) != 0 {
+			t.Fatalf("an empty config reads back as %#v ok=%v err=%v", cfg.Ports, ok, err)
 		}
 	})
 }

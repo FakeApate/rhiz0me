@@ -31,8 +31,8 @@ These hold across every component and do not weaken:
   [least-privilege credential handling](08_concepts.md#least-privilege-credential-handling).
 - The `Monitor` holds no signing key and no credential from the node link. It is an untrusted
   relay: it can delay or drop a message, it cannot forge one.
-- A `Node` executes only code embedded in its binary at mint. Its runtime inputs are config and
-  the host's files and sockets. There is no remote execution path to authorize.
+- A `Node` executes only code embedded in its binary at mint. Its runtime inputs are config,
+  the host facts its backend reads, and the sockets it proxies to. There is no remote execution path to authorize.
 
 ## Conventions
 

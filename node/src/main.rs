@@ -1,7 +1,6 @@
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::str::FromStr as _;
 use std::sync::Arc;
 
@@ -27,6 +26,7 @@ use tor_keymgr::config::ArtiKeystoreKind;
 use tor_proto::stream::IncomingStreamRequest;
 
 mod features;
+mod host;
 mod wire;
 
 pub(crate) use features::proxy::{ProxyMode, parse_target, proxy_http, proxy_to, validate_target};
@@ -49,18 +49,14 @@ const MGMT_PORT: u16 = 80;
 struct Config {
     #[serde(default)]
     ports: BTreeMap<u16, String>,
-    #[serde(default)]
-    inventory: Vec<String>,
 }
-
-const HEALTH_SOURCES: &[&str] = &["/proc/uptime", "/proc/loadavg", "/proc/meminfo"];
 
 #[derive(Clone, Debug, Serialize)]
 struct HealthResponse {
     #[serde(flatten)]
     config: wire::NodeConfig,
     user: String,
-    host: BTreeMap<String, String>,
+    stats: host::Stats,
 }
 
 fn host_user() -> String {
@@ -83,7 +79,6 @@ fn config_to_wire(cfg: &Config) -> wire::NodeConfig {
             .iter()
             .map(|(p, t)| (p.to_string(), t.clone()))
             .collect(),
-        inventory: cfg.inventory.clone(),
     }
 }
 
@@ -107,10 +102,7 @@ fn config_from_wire(wire: wire::NodeConfig) -> Result<Config, String> {
         validate_target(&target)?;
         ports.insert(port, target);
     }
-    Ok(Config {
-        ports,
-        inventory: wire.inventory,
-    })
+    Ok(Config { ports })
 }
 
 #[derive(Clone)]
@@ -172,7 +164,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let nickname = HsNickname::new("node".to_string())?;
 
-    let ram_dir = ephemeral_runtime_dir();
+    let ram_dir = host::runtime_dir(NODE_ID);
     let mut config_builder = TorClientConfig::builder();
     let storage = config_builder.storage();
     storage.cache_dir(CfgPath::new_literal(ram_dir.join("cache")));
@@ -260,7 +252,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn control_router(state: AppState) -> Router {
     let control = format!("/{NODE_ID}");
-    let inventory = format!("/{NODE_ID}/sysinfo");
+    let inventory = format!("/{NODE_ID}/inventory");
     let router = Router::new()
         .route(&control, get(get_config).post(update_config))
         .route(&inventory, get(get_inventory));
@@ -281,51 +273,27 @@ async fn log_request(
     resp
 }
 
-fn ephemeral_runtime_dir() -> PathBuf {
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
-        .or_else(|| Some(PathBuf::from("/dev/shm")).filter(|p| p.is_dir()))
-        .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join(format!(".node-{NODE_ID}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::create_dir_all(&dir);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-    }
-    dir
-}
-
-async fn get_config(State(state): State<AppState>) -> Json<HealthResponse> {
+async fn get_config(State(state): State<AppState>) -> Result<Json<HealthResponse>, StatusCode> {
     let wire = {
         let cfg = state.config.read().await;
         config_to_wire(&cfg)
     };
-    let host = { read_sources(HEALTH_SOURCES) };
-    Json(HealthResponse {
+    Ok(Json(HealthResponse {
         config: wire,
         user: host_user(),
-        host,
-    })
+        stats: read_host(host::stats).await?,
+    }))
 }
 
-async fn get_inventory(State(state): State<AppState>) -> Json<BTreeMap<String, String>> {
-    let sources = state.config.read().await.inventory.clone();
-    let refs: Vec<&str> = sources.iter().map(String::as_str).collect();
-    Json(read_sources(&refs))
+/// Runs a host read off the async workers: it opens sensor files and may block.
+async fn read_host<T: Send + 'static>(read: fn() -> T) -> Result<T, StatusCode> {
+    tokio::task::spawn_blocking(read)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-fn read_sources(paths: &[&str]) -> BTreeMap<String, String> {
-    paths
-        .iter()
-        .filter_map(|p| {
-            std::fs::read_to_string(p)
-                .ok()
-                .map(|content| ((*p).to_string(), content))
-        })
-        .collect()
+async fn get_inventory() -> Result<Json<host::Inventory>, StatusCode> {
+    read_host(host::inventory).await.map(Json)
 }
 
 async fn update_config(

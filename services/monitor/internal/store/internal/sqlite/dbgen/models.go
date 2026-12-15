@@ -49,20 +49,18 @@ type Node struct {
 }
 
 type NodeConfig struct {
-	NodeID        string
-	PortsJson     string
-	InventoryJson string
-	ObservedAt    string
+	NodeID     string
+	PortsJson  string
+	ObservedAt string
 }
 
 type NodeDesiredConfig struct {
-	NodeID        string
-	PortsJson     string
-	InventoryJson string
-	UpdatedAt     string
-	AppliedAt     string
-	AttemptedAt   string
-	LastError     string
+	NodeID      string
+	PortsJson   string
+	UpdatedAt   string
+	AppliedAt   string
+	AttemptedAt string
+	LastError   string
 }
 
 type NodeSysinfo struct {

@@ -55,31 +55,29 @@ WHERE rowid IN (SELECT MAX(rowid) FROM health_samples GROUP BY node_id);
 
 -- node_config
 -- name: UpsertConfig :exec
-INSERT INTO node_config (node_id, ports_json, inventory_json, observed_at) VALUES (?, ?, ?, ?)
+INSERT INTO node_config (node_id, ports_json, observed_at) VALUES (?, ?, ?)
 ON CONFLICT(node_id) DO UPDATE SET
     ports_json     = excluded.ports_json,
-    inventory_json = excluded.inventory_json,
     observed_at    = excluded.observed_at;
 -- name: GetConfig :one
-SELECT ports_json, inventory_json FROM node_config WHERE node_id = ?;
+SELECT ports_json FROM node_config WHERE node_id = ?;
 -- name: ListConfigs :many
-SELECT node_id, ports_json, inventory_json FROM node_config;
+SELECT node_id, ports_json FROM node_config;
 -- name: DeleteConfig :exec
 DELETE FROM node_config WHERE node_id = ?;
 
 -- node_desired_config
 -- name: SetDesired :exec
-INSERT INTO node_desired_config (node_id, ports_json, inventory_json, updated_at) VALUES (?, ?, ?, ?)
+INSERT INTO node_desired_config (node_id, ports_json, updated_at) VALUES (?, ?, ?)
 ON CONFLICT(node_id) DO UPDATE SET
     ports_json      = excluded.ports_json,
-    inventory_json  = excluded.inventory_json,
     updated_at      = excluded.updated_at,
     last_error      = '';
 -- name: GetDesired :one
-SELECT ports_json, inventory_json, updated_at, applied_at, attempted_at, last_error
+SELECT ports_json, updated_at, applied_at, attempted_at, last_error
 FROM node_desired_config WHERE node_id = ?;
 -- name: ListDesired :many
-SELECT node_id, ports_json, inventory_json, updated_at, applied_at, attempted_at, last_error
+SELECT node_id, ports_json, updated_at, applied_at, attempted_at, last_error
 FROM node_desired_config;
 -- name: MarkDesiredApplied :exec
 UPDATE node_desired_config SET applied_at = ?, attempted_at = ?, last_error = '' WHERE node_id = ?;

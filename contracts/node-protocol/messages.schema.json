@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/fakeapate/rhiz0me/contracts/node-protocol/messages.schema.json",
   "title": "Rhiz0me node protocol (JSON over Tor)",
-  "description": "Monitor to Node messages over Tor, JSON not gRPC, to keep the node small. Endpoints on the node's MGMT_PORT control plane at /<NODE_ID>: GET /<NODE_ID> returns HealthResponse; POST /<NODE_ID> takes and returns NodeConfig; GET /<NODE_ID>/sysinfo returns HostSources.",
+  "description": "Monitor to Node messages over Tor, JSON not gRPC, to keep the node small. Endpoints on the node's MGMT_PORT control plane at /<NODE_ID>: GET /<NODE_ID> returns HealthResponse; POST /<NODE_ID> takes and returns NodeConfig; GET /<NODE_ID>/inventory returns HostInventory.",
   "$defs": {
     "NodeConfig": {
       "title": "NodeConfig",
-      "description": "The node's mutable runtime config, held in memory and pushed as the body of POST /<NODE_ID>. A `ports` map of onion virtual port -> upstream target, plus an `inventory` list of host source paths the node reads verbatim for GET /<NODE_ID>/sysinfo. The node is diskless and forgets them on restart, so the monitor re-pushes the desired config. MGMT_PORT (80) is never a ports key.",
+      "description": "The node's mutable runtime config, held in memory and pushed as the body of POST /<NODE_ID>. A `ports` map of onion virtual port -> upstream target. The node is diskless and forgets it on restart, so the monitor re-pushes the desired config. MGMT_PORT (80) is never a ports key.",
       "type": "object",
       "required": ["ports"],
       "additionalProperties": false,
@@ -15,31 +15,126 @@
           "description": "Onion virtual port (string key) -> upstream target. A bare \"host:port\" is a raw byte splice. An \"http://host:port\" prefix forwards plaintext HTTP and rewrites the Host header.",
           "type": "object",
           "additionalProperties": {"type": "string"}
-        },
-        "inventory": {
-          "description": "Absolute host source paths the node exposes on GET /<NODE_ID>/sysinfo, read verbatim and in order.",
-          "type": "array",
-          "items": {"type": "string"}
         }
       }
     },
-    "HostSources": {
-      "title": "HostSources",
-      "description": "Raw host source files as `path -> verbatim contents`.",
+    "Temperature": {
+      "title": "Temperature",
+      "description": "One temperature sensor.",
       "type": "object",
-      "additionalProperties": {"type": "string"}
+      "required": ["label", "celsius"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {"type": "string"},
+        "celsius": {"type": "number"}
+      }
+    },
+    "HostStats": {
+      "title": "HostStats",
+      "description": "Host values that change. A value the host cannot supply is left out, never 0 or null. cpu_used_pct compares two samples, so the first read after a start leaves it out.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uptime_s": {"type": "integer", "minimum": 0},
+        "cpu_used_pct": {"type": "number", "minimum": 0, "maximum": 100},
+        "load1": {"type": "number"},
+        "load5": {"type": "number"},
+        "load15": {"type": "number"},
+        "mem_total_bytes": {"type": "integer", "minimum": 0},
+        "mem_used_bytes": {"type": "integer", "minimum": 0},
+        "swap_total_bytes": {"type": "integer", "minimum": 0},
+        "swap_used_bytes": {"type": "integer", "minimum": 0},
+        "temperatures": {"type": "array", "items": {"$ref": "#/$defs/Temperature"}}
+      }
+    },
+    "HostOs": {
+      "title": "HostOs",
+      "description": "The operating system.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "kernel": {"type": "string"},
+        "arch": {"type": "string"}
+      }
+    },
+    "HostCpu": {
+      "title": "HostCpu",
+      "description": "The processor. `cores` are physical, `threads` are logical.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {"type": "string"},
+        "cores": {"type": "integer", "minimum": 1},
+        "threads": {"type": "integer", "minimum": 1}
+      }
+    },
+    "HostBoard": {
+      "title": "HostBoard",
+      "description": "The identity of a mainboard or of the whole product. Reading a serial number may need privileges the node does not have.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendor": {"type": "string"},
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "serial": {"type": "string"}
+      }
+    },
+    "HostDisk": {
+      "title": "HostDisk",
+      "description": "One block device that holds a mounted file system. `kind` is ssd or hdd.",
+      "type": "object",
+      "required": ["device", "mount_point", "file_system", "removable", "total_bytes", "available_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "device": {"type": "string"},
+        "mount_point": {"type": "string"},
+        "file_system": {"type": "string"},
+        "kind": {"type": "string", "enum": ["ssd", "hdd"]},
+        "removable": {"type": "boolean"},
+        "total_bytes": {"type": "integer", "minimum": 0},
+        "available_bytes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "HostInterface": {
+      "title": "HostInterface",
+      "description": "One hardware network interface. IP addresses are not reported.",
+      "type": "object",
+      "required": ["name", "mac"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "mac": {"type": "string"}
+      }
+    },
+    "HostInventory": {
+      "title": "HostInventory",
+      "description": "The GET /<NODE_ID>/inventory response: host values that rarely change. A value the host cannot supply is left out, never 0, null or empty.",
+      "type": "object",
+      "required": ["os", "cpu", "mainboard", "product"],
+      "additionalProperties": false,
+      "properties": {
+        "os": {"$ref": "#/$defs/HostOs"},
+        "cpu": {"$ref": "#/$defs/HostCpu"},
+        "mem_total_bytes": {"type": "integer", "minimum": 0},
+        "mainboard": {"$ref": "#/$defs/HostBoard"},
+        "product": {"$ref": "#/$defs/HostBoard"},
+        "disks": {"type": "array", "items": {"$ref": "#/$defs/HostDisk"}},
+        "interfaces": {"type": "array", "items": {"$ref": "#/$defs/HostInterface"}}
+      }
     },
     "HealthResponse": {
       "title": "HealthResponse",
-      "description": "The GET /<NODE_ID> response: the node's current config flattened alongside `user` (the OS account the node process runs as) and `host`, a snapshot of the cheap health sources (/proc/uptime, /proc/loadavg, /proc/meminfo).",
+      "description": "The GET /<NODE_ID> response: the node's current config flattened alongside `user` (the OS account the node process runs as) and `stats`, the host values that change.",
       "type": "object",
-      "required": ["ports", "user", "host"],
+      "required": ["ports", "user", "stats"],
       "additionalProperties": false,
       "properties": {
         "ports": {"$ref": "#/$defs/NodeConfig/properties/ports"},
-        "inventory": {"$ref": "#/$defs/NodeConfig/properties/inventory"},
         "user": {"type": "string"},
-        "host": {"$ref": "#/$defs/HostSources"}
+        "stats": {"$ref": "#/$defs/HostStats"}
       }
     }
   }

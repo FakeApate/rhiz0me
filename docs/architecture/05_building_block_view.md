@@ -82,7 +82,7 @@ no arguments, or with `monitor watch` on a terminal, it starts the terminal UI
 (`operator/internal/tui`). Both paths share the same `operator/client/` Connect wrapper.
 
 The CLI groups commands by plane: `nodes` (mint, inspect, revoke, download, build) talks to
-`factory.v1`; `monitor` (ls, inspect, status, watch, config, sysinfo, events, builds) talks to
+`factory.v1`; `monitor` (ls, inspect, status, watch, config, sysinfo, inventory, events, builds) talks to
 `monitor.v1`. The TUI reaches the same Monitor seam through a live read-model (`operator/console/`).
 
 ```mermaid
@@ -102,7 +102,7 @@ flowchart LR
 
 `monitor.v1` is the only operator-facing control and read seam on the `Monitor`:
 `ListNodes`, `GetNode`, `GetSyncStatus`, `ListEvents`, `ListBuilds`, `WatchTelemetry`,
-`WatchRoster`, `WatchEvents`, `GetConfig`, `PushConfig`, `GetSysInfo`. The Monitor serves no
+`WatchRoster`, `WatchEvents`, `GetConfig`, `PushConfig`, `GetSysInfo`, `GetInventory`. The Monitor serves no
 REST or WebSocket surface and no HTML.
 
 ### White Box: Datastore
@@ -199,18 +199,22 @@ flowchart LR
 flowchart LR
   subgraph NodeProc["Node process"]
     Onion["Onion service\n(Tor v3, restricted discovery)"]
-    Router["axum control router\nGET/POST /<id>,\n/<id>/sysinfo"]
+    Router["axum control router\nGET/POST /<id>,\n/<id>/inventory"]
+    Host["Host facts\n(sysinfo + one backend per OS)"]
     Config["Config\n(RwLock, RAM)"]
     Proxy["Port proxy\n(raw splice / HTTP Host rewrite)"]
   end
   Onion --> Router
   Router --> Config
+  Router --> Host
   Config --> Proxy
   Onion --> Proxy
 ```
 
 - The onion service accepts the control router on port 80 (`MGMT_PORT`). Every other onion
   virtual port is a proxy target from `ports`.
+- The host module returns typed facts. The `sysinfo` crate supplies them on every platform, and
+  the build target selects the backend for what the crate does not cover.
 - The node keeps no state on disk. Config lives in RAM, and Tor state and cache live in an
   ephemeral runtime directory recreated on start. The `Monitor` re-pushes desired config after a
   restart.

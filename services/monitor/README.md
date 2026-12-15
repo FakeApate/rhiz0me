@@ -34,10 +34,17 @@ holds the client-auth credential.
 - **Build mirror.** `ListJobs` on the same interval into the durable `builds` table. This is the
   history the operator reads, and it outlives a Factory restart.
 - **Prober.** Polls each active node's `GET /<id>` health over Tor on `MONITOR_PROBE_INTERVAL`.
-  It records a health sample and RTT, caches observed config and sysinfo, and reconciles drifted
+  It records a health sample and RTT, caches observed config and host stats, and reconciles drifted
   desired config. Revoked nodes are skipped.
 - **Gateway.** Serves `monitor.v1`: node and roster reads, `WatchTelemetry`, `WatchEvents`,
-  `WatchRoster`, config push, sysinfo, and build history.
+  `WatchRoster`, config push, live host stats and hardware inventory, and build history.
+
+Host values come from the node and are untrusted: the Monitor strips control characters, shortens
+text and bounds lists before it stores or serves them. A node that sends no stats stays reachable
+and keeps its ports; its stats read as not available until it is minted again.
+
+Upgrade the Monitor before minting new nodes, because a node rejects a config field it does not
+know.
 
 Desired config is durable in the Monitor. A push while the node is offline returns `pending`;
 the prober applies it on the next successful probe.
@@ -90,7 +97,7 @@ Tables: `nodes`, `sync_state`, `health_samples`, `node_config`, `node_desired_co
 | `internal/gateway` | `monitor.v1` handlers, streams, and node views. |
 | `internal/store` | `Store` interface, shared contracts, SQLite and Postgres backends, generated `sqlc` code. |
 | `internal/hub` | Telemetry, event, and roster pub/sub. |
-| `internal/model` | Boundary types and the host telemetry parser. |
+| `internal/model` | Boundary types, and the cleaning and bounding of a node's host values. |
 | `internal/gen` | Hand-maintained Go projection of the node protocol. |
 
 See [`docs/architecture/05_building_block_view.md`](../../docs/architecture/05_building_block_view.md)

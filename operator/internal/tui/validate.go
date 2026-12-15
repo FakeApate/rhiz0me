@@ -36,17 +36,3 @@ func validTarget(t string) error {
 	}
 	return nil
 }
-
-// validInventoryPath rejects an empty path or one already listed.
-func validInventoryPath(p string, existing []string) error {
-	p = strings.TrimSpace(p)
-	if p == "" {
-		return errors.New("path is empty")
-	}
-	for _, e := range existing {
-		if e == p {
-			return fmt.Errorf("%q is already listed", p)
-		}
-	}
-	return nil
-}

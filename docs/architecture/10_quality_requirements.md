@@ -50,6 +50,6 @@ flowchart TD
 | R3 | Resilience | The `Factory` restarts while the operator is reading build history. | Summaries mirrored up to the last sync survive in the `config` DB and keep serving; in-flight and post-sync jobs are absent until re-minted. |
 | R4 | Resilience | A node restarts and loses its RAM-only config. | The next successful probe is diffed against desired config and re-pushes it; the node converges without operator action. |
 | N1 | Small node | A new field crosses the `Monitor`-to-`Node` link. | It is carried as JSON over Tor; the node gains no gRPC or extra serialization runtime. |
-| N2 | Small node | A node runs with no inventory configured. | The control surface is health, config push, and the proxy; no background loop, no disk writes, no payload slot. |
+| N2 | Small node | A node runs with no ports configured. | The control surface is health, inventory, config push, and the proxy; no background loop, no disk writes, no payload slot. |
 | O1 | Operability | A `Node`'s reachability or the roster changes. | The `Operator` view updates from a pushed event stream (`WatchTelemetry`, `WatchRoster`), not a poll loop. |
 | O2 | Operability | The operator changes a node's port map. | The Monitor writes desired config, pushes it over Tor when the node answers, and the estate view shows pending then applied without a manual refresh. |

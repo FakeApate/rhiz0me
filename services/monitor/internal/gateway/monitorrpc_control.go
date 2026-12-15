@@ -1,11 +1,10 @@
 package gateway
 
-// monitor.v1 node control: GetConfig / PushConfig / GetSysInfo, thin pass-throughs
-// to probe.Controller (config read/push + sysinfo over Tor).
+// monitor.v1 node control: GetConfig / PushConfig / GetSysInfo / GetInventory, thin pass-throughs
+// to probe.Controller (config read/push + host facts over Tor).
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"connectrpc.com/connect"
@@ -20,7 +19,8 @@ import (
 type NodeController interface {
 	GetConfig(ctx context.Context, id string) (model.NodeConfig, error)
 	ApplyDesired(ctx context.Context, id string, cfg model.NodeConfig) (probe.ApplyResult, error)
-	GetSysInfo(ctx context.Context, id string) (json.RawMessage, error)
+	GetSysInfo(ctx context.Context, id string) (model.SysInfo, error)
+	GetInventory(ctx context.Context, id string) (model.HostInventory, error)
 }
 
 func (m *MonitorServer) WithControl(ctrl NodeController, rec *hub.Recorder) *MonitorServer {
@@ -47,7 +47,7 @@ func (m *MonitorServer) PushConfig(ctx context.Context, req *connect.Request[mon
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("node control not configured"))
 	}
 	id := req.Msg.GetId()
-	cfg := model.NodeConfig{Ports: req.Msg.GetConfig().GetPorts(), Inventory: req.Msg.GetConfig().GetInventory()}
+	cfg := model.NodeConfig{Ports: req.Msg.GetConfig().GetPorts()}
 	res, err := m.ctrl.ApplyDesired(ctx, id, cfg)
 	if err != nil {
 		return nil, controlErr(err)
@@ -65,15 +65,45 @@ func (m *MonitorServer) GetSysInfo(ctx context.Context, req *connect.Request[mon
 	if m.ctrl == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("node control not configured"))
 	}
-	raw, err := m.ctrl.GetSysInfo(ctx, req.Msg.GetId())
+	si, err := m.ctrl.GetSysInfo(ctx, req.Msg.GetId())
 	if err != nil {
 		return nil, controlErr(err)
 	}
-	host := map[string]string{}
-	_ = json.Unmarshal(raw, &host)
-	return connect.NewResponse(&monitorv1.GetSysInfoResponse{
-		Sysinfo: sysInfoToProto(model.ParseHostSysInfo(host)), Host: host,
-	}), nil
+	return connect.NewResponse(&monitorv1.GetSysInfoResponse{Sysinfo: sysInfoToProto(&si)}), nil
+}
+
+func (m *MonitorServer) GetInventory(ctx context.Context, req *connect.Request[monitorv1.GetInventoryRequest]) (*connect.Response[monitorv1.GetInventoryResponse], error) {
+	if m.ctrl == nil {
+		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("node control not configured"))
+	}
+	inv, err := m.ctrl.GetInventory(ctx, req.Msg.GetId())
+	if err != nil {
+		return nil, controlErr(err)
+	}
+	return connect.NewResponse(&monitorv1.GetInventoryResponse{Inventory: inventoryToProto(inv)}), nil
+}
+
+func inventoryToProto(inv model.HostInventory) *monitorv1.HostInventory {
+	board := func(b model.HostBoard) *monitorv1.HostBoard {
+		return &monitorv1.HostBoard{Vendor: b.Vendor, Name: b.Name, Version: b.Version, Serial: b.Serial}
+	}
+	out := &monitorv1.HostInventory{
+		Os:            &monitorv1.HostOs{Name: inv.OS.Name, Version: inv.OS.Version, Kernel: inv.OS.Kernel, Arch: inv.OS.Arch},
+		Cpu:           &monitorv1.HostCpu{Model: inv.CPU.Model, Cores: inv.CPU.Cores, Threads: inv.CPU.Threads},
+		MemTotalBytes: inv.MemTotalBytes,
+		Mainboard:     board(inv.Mainboard),
+		Product:       board(inv.Product),
+	}
+	for _, d := range inv.Disks {
+		out.Disks = append(out.Disks, &monitorv1.HostDisk{
+			Device: d.Device, MountPoint: d.MountPoint, FileSystem: d.FileSystem, Kind: d.Kind,
+			Removable: d.Removable, TotalBytes: d.TotalBytes, AvailableBytes: d.AvailableBytes,
+		})
+	}
+	for _, n := range inv.Interfaces {
+		out.Interfaces = append(out.Interfaces, &monitorv1.HostInterface{Name: n.Name, Mac: n.MAC})
+	}
+	return out
 }
 
 func controlErr(err error) error {
@@ -82,6 +112,8 @@ func controlErr(err error) error {
 		return connect.NewError(connect.CodeNotFound, errors.New("node not found"))
 	case errors.Is(err, probe.ErrNodeUnreachable):
 		return connect.NewError(connect.CodeUnavailable, err)
+	case errors.Is(err, model.ErrNoInventory):
+		return connect.NewError(connect.CodeFailedPrecondition, err)
 	case errors.Is(err, probe.ErrInvalidConfig):
 		return connect.NewError(connect.CodeInvalidArgument, err)
 	default:

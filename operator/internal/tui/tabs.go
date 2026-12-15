@@ -80,7 +80,7 @@ func (h homeModel) footer(k keyMap) []key.Binding {
 		return []key.Binding{keyApply, keyClear}
 	case h.focus == paneList:
 		return homeListKeys(k)
-	case h.detail.tab <= tabInventory:
+	case h.detail.tab == tabPorts:
 		return append(homeNavKeys(), homeEditKeys(k)...)
 	}
 	return homeNavKeys()

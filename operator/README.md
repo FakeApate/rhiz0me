@@ -16,10 +16,10 @@ sub-tabs, `ctrl+d` and `ctrl+u` page by half a screen, `ctrl+f` and `ctrl+b` by 
 `shift+←` and `shift+→` scroll a pane sideways, `/` filters, `r` on Builds reloads the list,
 `o` on Events jumps to an event's node, `enter` on a succeeded build tab opens its node. On the Dashboard `d` downloads the
 node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits. On the
-Ports and Inventory sub-tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one change, `U`
-undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory. Inventory starts
-empty: add a host file path, push it, then `enter` shows its contents,
-fetched again every 10 seconds while they are open.
+Ports sub-tab `a` adds, `e` edits, `x` removes, `u` undoes one change, `U` undoes all and `p` pushes
+the staged edits. Inventory lists the node's hardware and is read when the sub-tab first opens;
+Sysinfo lists the values of the last probe. `r` reads either one live. A value the host cannot
+supply shows as `not available`.
 The mouse works too: click a tab to focus it (middle click closes a build tab), click a row to
 select it, and scroll the wheel over a pane. The CLI exposes the same operations for
 scripts and remote shells.
@@ -54,6 +54,7 @@ operatorctl nodes ls|inspect|mint|rm|download|build|doctor
 operatorctl monitor ls|inspect|status|watch
 operatorctl monitor config set|show
 operatorctl monitor sysinfo <id>
+operatorctl monitor inventory <id>
 operatorctl monitor events [--follow]
 operatorctl monitor builds
 ```

@@ -41,8 +41,9 @@ the short map for coding agents.
   write-only then read-only. The Monitor never mounts that vault and never holds the credential.
 - **Tor is the only transport.** Every Monitor-to-node and node-to-node control flow uses the
   onion service. There is no clearnet listener, route selector, or second credential.
-- **No remote execution.** A node runs only its embedded code. Its runtime inputs are config and
-  the monitored host's files and sockets.
+- **No remote execution.** A node runs only its embedded code. Its runtime inputs are config,
+  the host facts its backend reads, and the sockets it proxies to. It reads no
+  operator-supplied path.
 - **Contracts first.** Change `contracts/proto` and regenerate `gen/`; change
   `contracts/node-protocol/messages.schema.json` and update the hand-maintained Rust and Go types
   plus both conformance tests.

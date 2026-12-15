@@ -24,7 +24,7 @@ The fundamental decisions that shape Rhiz0me. Each links to its ADR in
   node's Tor credential is write-only deposited by the `Factory`, read-only for the `Tor Client`,
   and never crosses the network
   ([0006](../decisions/0006-write-only-credential-deposit.md)).
-- **Minimal core.** A node offers health, sysinfo with configured inventory sources, pushed
+- **Minimal core.** A node offers health with host stats, a hardware inventory, pushed
   config, and the port proxy. It runs no operator-supplied payload, so there is no manifest
   signer, no second transport, and no second credential.
 - **Topology and deployment.** The `Factory`, `Monitor`, `Tor Client`, and `Datastore` are
