@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -235,4 +236,151 @@ func TestInventoryShowsFetchingWhileInFlight(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 	runAll(t, a, cmd)
+}
+
+func TestInventoryEmptyExplainsItself(t *testing.T) {
+	a, _ := newInfoApp(t, &infoEnv{}, nil, "n1")
+	a, cmd := send(a, press("2"))
+	a = runAll(t, a, cmd)
+	if c := content(a); !strings.Contains(c, "no files configured") {
+		t.Fatalf("empty inventory has no explanation:\n%s", c)
+	}
+}
+
+// A path added after the first fetch is missing from the cached contents.
+func TestInventoryOpenFetchesMissingContents(t *testing.T) {
+	env := &infoEnv{}
+	a, _ := newInfoApp(t, env, nil, "n1")
+	a, cmd := send(a, press("2"))
+	a = runAll(t, a, cmd)
+	a = typeAdd(a, "/etc/b")
+	a, cmd = send(a, press("enter"))
+	a, cmd = send(a, cmd())
+	if c := content(a); !strings.Contains(c, "fetching") {
+		t.Fatalf("no progress shown:\n%s", c)
+	}
+	a = runAll(t, a, cmd)
+	if env.calls.Load() != 2 {
+		t.Fatalf("calls after opening a missing path: %d, want 2", env.calls.Load())
+	}
+	if c := content(a); !strings.Contains(c, "no contents for /etc/b") {
+		t.Fatalf("missing contents not reported:\n%s", c)
+	}
+
+	a = typeAdd(a, "/etc/a")                               // the fake returns this one, so it is cached
+	a, _ = send(a, press("esc"), press("up"), press("up")) // esc gives the keys back to the table
+	_, cmd = send(a, press("enter"))
+	runAll(t, a, cmd)
+	if env.calls.Load() != 2 {
+		t.Fatalf("cached path fetched again: %d calls", env.calls.Load())
+	}
+}
+
+func TestSplitPane(t *testing.T) {
+	for _, tc := range []struct{ h, rows, table, pane int }{
+		{30, 1, 2, 27},   // the table needs its header and one row
+		{30, 50, 10, 19}, // a long table stops at a third
+		{4, 5, 2, 1},
+		{0, 0, 2, 1},
+	} {
+		if th, ph := splitPane(tc.h, tc.rows); th != tc.table || ph != tc.pane {
+			t.Errorf("splitPane(%d, %d) = %d, %d, want %d, %d", tc.h, tc.rows, th, ph, tc.table, tc.pane)
+		}
+	}
+}
+
+// openFile opens Inventory and the contents pane of /etc/a, which the fake returns.
+func openFile(t *testing.T, env *infoEnv) app {
+	t.Helper()
+	a, _ := newInfoApp(t, env, nil, "n1")
+	a, cmd := send(a, press("2"))
+	a = runAll(t, a, cmd)
+	a = typeAdd(a, "/etc/a")
+	a, _ = send(a, press("enter"))
+	if !a.home.detail.paneOpen {
+		t.Fatal("pane not open")
+	}
+	return a
+}
+
+func TestOpenPaneFillsTheDetail(t *testing.T) {
+	a := openFile(t, &infoEnv{})
+	if h := a.home.detail.pane.Height(); h < 15 { // of a 30 line terminal
+		t.Fatalf("pane height %d", h)
+	}
+	if n := strings.Count(content(a), "\n") + 1; n > 30 {
+		t.Fatalf("view is %d lines, taller than the terminal", n)
+	}
+	a, _ = send(a, press("esc"))
+	if h := a.home.detail.table.Height(); h < 15 {
+		t.Fatalf("table height %d after closing the pane", h)
+	}
+}
+
+func TestOpenFileRefreshes(t *testing.T) {
+	env := &infoEnv{}
+	a := openFile(t, env)
+	tick := func() {
+		t.Helper()
+		var cmd tea.Cmd
+		a, cmd = send(a, tickMsg(time.Now()))
+		a = runAll(t, a, cmd)
+	}
+	tick()
+	if n := env.calls.Load(); n != 1 {
+		t.Fatalf("refreshed before it was due: %d calls", n)
+	}
+	a.nextRefresh = time.Now()
+	env.sysErr.Store(true)
+	tick()
+	tick() // a failure waits for the interval too
+	if n := env.calls.Load(); n != 2 {
+		t.Fatalf("calls after a due refresh: %d, want 2", n)
+	}
+	if c := content(a); a.flashText != "" || !strings.Contains(c, "fetch failed") || !strings.Contains(c, "alpha contents") {
+		t.Fatalf("flash %q, failed refresh:\n%s", a.flashText, c)
+	}
+	a, _ = send(a, press("esc"))
+	a.nextRefresh = time.Now()
+	tick()
+	if n := env.calls.Load(); n != 2 {
+		t.Fatalf("refreshed a closed pane: %d calls", n)
+	}
+}
+
+func TestRefreshKeepsScroll(t *testing.T) {
+	a := openFile(t, &infoEnv{})
+	d := &a.home.detail
+	d.host.Files = map[string]string{"/etc/a": strings.Repeat("line\n", 100)}
+	d.fillPane()
+	d.pane.ScrollDown(20)
+	d.fillPane()
+	if got := d.pane.YOffset(); got != 20 {
+		t.Fatalf("offset %d after a refresh, want 20", got)
+	}
+}
+
+// The table shrinks when the pane opens; the opened event must stay on screen.
+func TestOpenPaneKeepsRowVisible(t *testing.T) {
+	var evs []*monitorv1.Event
+	for i := range 40 {
+		evs = append(evs, &monitorv1.Event{Id: int64(i + 1), NodeId: "n1", Ts: "2026-01-01T00:00:00Z", Message: fmt.Sprintf("msg-%02d", i+1), Data: "{}"})
+	}
+	a, _ := newInfoApp(t, &infoEnv{}, evs, "n1")
+	a, _ = send(a, press("5"))
+	for range 18 {
+		a, _ = send(a, press("down"))
+	}
+	a, _ = send(a, press("enter"))
+	if c := content(a); !strings.Contains(c, "msg-22") {
+		t.Fatalf("sub-tab: opened row scrolled away:\n%s", c)
+	}
+	a.active = tabEventsLog
+	for range 18 {
+		a, _ = send(a, press("down"))
+	}
+	a, _ = send(a, press("enter"))
+	if c := content(a); !strings.Contains(c, "msg-22") || a.events.pane.Height() < 15 {
+		t.Fatalf("events tab: pane height %d:\n%s", a.events.pane.Height(), c)
+	}
 }

@@ -73,6 +73,7 @@ func (e *eventsModel) rebuild() {
 	e.table.SetRows(rows)
 	e.table.SetCursor(cursor)
 	if e.paneOpen {
+		e.resize(e.width, e.height) // the split follows the row count
 		e.pane.SetContent(e.paneText())
 	}
 }
@@ -94,11 +95,15 @@ func (e *eventsModel) resize(w, h int) {
 	e.table.SetWidth(inner)
 	th := max(h-3, 1) // border and title line
 	if e.paneOpen {
-		th = max(th-paneHeight-1, 1)
+		var ph int
+		th, ph = splitPane(th, len(e.events))
+		e.pane.SetHeight(ph)
 	}
 	e.table.SetHeight(th)
+	if e.paneOpen && len(e.events) > 0 {
+		e.table.SetCursor(e.table.Cursor()) // SetHeight does not scroll to the selected row
+	}
 	e.pane.SetWidth(inner)
-	e.pane.SetHeight(paneHeight)
 }
 
 func (e eventsModel) selected() (console.EventView, bool) {

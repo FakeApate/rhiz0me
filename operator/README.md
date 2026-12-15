@@ -17,7 +17,9 @@ sub-tabs, `ctrl+d` and `ctrl+u` page by half a screen, `ctrl+f` and `ctrl+b` by 
 `o` on Events jumps to an event's node, `enter` on a succeeded build tab opens its node. On the Dashboard `d` downloads the
 node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits. On the
 Ports and Inventory sub-tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one change, `U`
-undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory.
+undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory. Inventory starts
+empty: add a host file path, push it, then `enter` shows its contents,
+fetched again every 10 seconds while they are open.
 The mouse works too: click a tab to focus it (middle click closes a build tab), click a row to
 select it, and scroll the wheel over a pane. The CLI exposes the same operations for
 scripts and remote shells.
