@@ -9,13 +9,17 @@ Migrations are applied by `rhiz0me-migrate` (services/cmd/migrate), not by the s
 The compose `migrate-trust` and `migrate-config` jobs run it before the services start, and
 `just db-migrate` runs it against the dev database. Atlas authors new migrations (see
 `atlas.hcl`); the authoring recipes are `just db-migration-trust`, `db-migration-config`,
-`db-migration-factory`, and `db-migration-monitor`.
+`db-migration-factory`, and `db-migration-monitor`. The first two start a throwaway Postgres in
+podman or docker. Each migrations folder has an `atlas.sum`; after a manual edit, refresh it with
+`scripts/atlas.sh migrate hash --dir file://<folder>`.
 
 ## Migrations are append-only
 
 Never edit a migration that may have been applied; add the next number. An upgraded deployment
-and a fresh one then converge on the same schema. `scripts/atlas-check.sh` fails when a
-`schema.sql` no longer matches its migration chain.
+and a fresh one then converge on the same schema. `scripts/atlas-check.sh` fails when an
+`atlas.sum` is stale or a SQLite `schema.sql` does not match its migration chain. It does not
+compare the Postgres schemas, which needs a server; `just db-migration-config <name>` reports no
+changes when they match.
 
 The SQLite stores carry their own embedded migration chains under:
 

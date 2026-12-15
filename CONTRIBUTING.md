@@ -15,7 +15,7 @@ commands.
 | `buf` | 1.70+ | proto generation and lint |
 | `zig` + `cargo-zigbuild` | 0.16 / 0.22 | static musl node builds |
 | `podman` or `docker` | recent | Postgres tests, compose, images |
-| `atlas` | 1.2+ | authoring migrations (optional; `scripts/atlas.sh` downloads it) |
+| `atlas` | 1.2+ | authoring and checking migrations (`scripts/atlas.sh` downloads it when missing) |
 | `pre-commit` | recent | local hooks (optional) |
 
 ## First run
