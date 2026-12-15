@@ -24,8 +24,10 @@ restart.
 
 `src/host/` reads the host through the `sysinfo` crate and returns typed values. A module per
 operating system holds what the crate does not cover: `runtime_dir`, `load_average`, `is_volume`
-and `is_hardware_interface`. `cfg(target_os)` selects it, and a target without one does not
-compile. A new platform is one module there plus one target triple in the `Factory`.
+and `is_hardware_interface`. Temperatures and disks are read on a separate thread with a 2 second
+limit and are left out when the hardware or a mount does not answer. `cfg(target_os)` selects it,
+and a target without one does not compile. A new platform is one module there plus one target
+triple in the `Factory`.
 
 `sysinfo` is pinned to the version arti uses, so the binary holds one copy. Change it together
 with arti; `cargo tree -i sysinfo` must list one version.

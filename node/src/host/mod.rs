@@ -1,8 +1,10 @@
 //! Typed facts about the host. `sysinfo` supplies the values on every platform; one backend
 //! module per operating system holds what the crate does not cover.
 
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{LazyLock, Mutex, PoisonError};
-use std::time::Instant;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sysinfo::{
@@ -124,6 +126,49 @@ pub struct Interface {
     pub mac: String,
 }
 
+/// How long a response waits for hardware that may not answer.
+const READ_TIMEOUT: Duration = Duration::from_secs(2);
+
+static TEMPERATURES: Guarded<Vec<Temperature>> = Guarded::new(temperatures, READ_TIMEOUT);
+static DISKS: Guarded<Vec<Disk>> = Guarded::new(disks, READ_TIMEOUT);
+
+/// A read that can hang in the kernel: a faulty sensor or a dead mount. A hung read cannot be
+/// cancelled, so it runs on its own thread, and no other one starts until it ends.
+struct Guarded<T> {
+    read: fn() -> T,
+    timeout: Duration,
+    pending: Mutex<Option<Receiver<T>>>,
+}
+
+impl<T: Send + 'static> Guarded<T> {
+    const fn new(read: fn() -> T, timeout: Duration) -> Self {
+        Self {
+            read,
+            timeout,
+            pending: Mutex::new(None),
+        }
+    }
+
+    /// Returns a fresh value, or None when the read does not end in time.
+    fn read(&self) -> Option<T> {
+        let mut pending = self.pending.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(rx) = pending.as_ref()
+            && matches!(rx.try_recv(), Err(TryRecvError::Empty))
+        {
+            return None;
+        }
+        *pending = None;
+        let (tx, rx) = mpsc::sync_channel(1);
+        let read = self.read;
+        thread::Builder::new().spawn(move || tx.send(read())).ok()?;
+        let value = rx.recv_timeout(self.timeout).ok();
+        if value.is_none() {
+            *pending = Some(rx);
+        }
+        value
+    }
+}
+
 static SAMPLER: LazyLock<Mutex<Sampler>> = LazyLock::new(|| Mutex::new(Sampler::new()));
 
 /// CPU use compares two samples, so the sampler lives as long as the process.
@@ -160,6 +205,7 @@ impl Sampler {
 
 /// Reads the values that change.
 pub fn stats() -> Stats {
+    let temperatures = TEMPERATURES.read().unwrap_or_default();
     let mut sampler = SAMPLER.lock().unwrap_or_else(PoisonError::into_inner);
     let cpu_used_pct = sampler.cpu_used_pct();
     let sys = &mut sampler.sys;
@@ -177,7 +223,7 @@ pub fn stats() -> Stats {
         mem_used_bytes: with_mem(sys.used_memory()),
         swap_total_bytes: with_mem(sys.total_swap()),
         swap_used_bytes: with_mem(sys.used_swap()),
-        temperatures: temperatures(),
+        temperatures,
     }
 }
 
@@ -213,7 +259,7 @@ pub fn inventory() -> Inventory {
             version: text(Product::version()),
             serial: text(Product::serial_number()),
         },
-        disks: disks(),
+        disks: DISKS.read().unwrap_or_default(),
         interfaces: interfaces(),
     }
 }
@@ -233,7 +279,6 @@ fn temperatures() -> Vec<Temperature> {
 }
 
 fn disks() -> Vec<Disk> {
-    // shortcut: one hung FUSE mount blocks the disk list, filter mounts before statvfs when it happens
     let found = Disks::new_with_refreshed_list();
     volumes(
         found
@@ -318,7 +363,7 @@ fn finite(v: f32) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
 
@@ -331,6 +376,34 @@ mod tests {
         let pct = s.cpu_used_pct().expect("second sample");
         assert!((0.0..=100.0).contains(&pct));
         assert_eq!(s.cpu_used_pct(), Some(pct)); // too soon: the last value again
+    }
+
+    #[test]
+    fn a_stuck_read_is_left_out_and_not_repeated() {
+        static READS: AtomicU32 = AtomicU32::new(0);
+        static RELEASE: Mutex<()> = Mutex::new(());
+        fn stuck() -> u32 {
+            let n = READS.fetch_add(1, Ordering::SeqCst) + 1;
+            drop(RELEASE.lock());
+            n
+        }
+        let held = RELEASE.lock().unwrap();
+        let guard = Guarded::new(stuck, Duration::from_millis(50));
+        assert_eq!(guard.read(), None);
+        let start = Instant::now();
+        assert_eq!(guard.read(), None);
+        assert!(start.elapsed() < Duration::from_millis(40), "waits again");
+        assert_eq!(READS.load(Ordering::SeqCst), 1, "starts a second read");
+
+        drop(held);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let fresh = loop {
+            match guard.read() {
+                Some(n) => break n,
+                None => assert!(Instant::now() < deadline, "never recovers"),
+            }
+        };
+        assert!(fresh > 1, "returns the late value");
     }
 
     #[test]
