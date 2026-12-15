@@ -36,7 +36,7 @@ These hold across every component and do not weaken:
 
 ## Conventions
 
-- Decisions are recorded as MADR-lite ADRs under [`decisions/`](../decisions/) and indexed in
+- Decisions are recorded as ADRs under [`decisions/`](../decisions/) and indexed in
   [chapter 9](09_architecture_decisions.md).
 - Prose is terse, present tense, declarative, and free of em-dashes.
 - Generated code is committed: `gen/` (protobuf) and the `sqlc` packages. Change the source,

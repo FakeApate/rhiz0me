@@ -63,4 +63,4 @@ suite, so its cases go in each backend's test file.
 
 No em-dashes, present tense, terse declarative voice, rationale once. Comments explain the
 non-obvious *why*; design rationale belongs in `docs/`. Every arc42 chapter has a `**Status:**`
-line. Link every new ADR from chapter 09.
+line. An ADR states only the decision. Link every new ADR from chapter 09.
