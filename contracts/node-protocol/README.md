@@ -6,8 +6,8 @@ Go monitor share these message shapes by convention; there is no code generator 
 languages.
 
 `messages.schema.json` is the single written source of that convention: the `NodeConfig`
-config-push body, the `HealthResponse` health snapshot, and the `HostSources` map the node serves
-on `/sysinfo`. The node's `wire::` types and the monitor's `internal/gen` types are hand-maintained
+config-push body, the `HealthResponse` health snapshot, and the `HostInventory` the node
+serves on `/inventory`. The node's `wire::` types and the monitor's `internal/gen` types are hand-maintained
 to match it.
 
 ## Conformance
@@ -31,7 +31,7 @@ The node serves these on the onion's management port 80, under the node's UUID:
 |--------|------|------|----------|
 | GET | `/<id>` | none | `HealthResponse` |
 | POST | `/<id>` | `NodeConfig` | the persisted `NodeConfig` |
-| GET | `/<id>/sysinfo` | none | `HostSources` (path -> verbatim contents) |
+| GET | `/<id>/inventory` | none | `HostInventory` |
 
 The management port is never a `ports` key. Every other onion virtual port is a proxy into the
 node's `ports` map.
@@ -42,18 +42,27 @@ The link runs over Tor, where circuits build slowly and drop often. The `Monitor
 exchange; the `Node` pushes nothing.
 
 - **Config push (`POST /<id>`)** is an idempotent full-state replace. Convergence is confirmed by
-  the next health read-back of the echoed `ports` and `inventory`. The Monitor persists the
+  the next health read-back of the echoed `ports`. The Monitor persists the
   desired config and re-applies it on every successful probe, so a restart heals within one
   probe interval.
-- **Health (`GET /<id>`)** is a read-only snapshot of the current config plus host telemetry.
-- **Sysinfo (`GET /<id>/sysinfo`)** returns the configured inventory sources verbatim. The
-  Monitor reads it only when the inventory list is non-empty.
+- **Health (`GET /<id>`)** is a read-only snapshot of the current config plus host stats.
+- **Inventory (`GET /<id>/inventory`)** reads the host's hardware and system. The Monitor requests
+  it when the operator asks and does not store it.
 
 ## Health response
 
-`GET /<id>` returns the node's current config (`ports`, `inventory`), the OS user the process runs
-as, and a snapshot of the cheap host sources (`/proc/uptime`, `/proc/loadavg`, `/proc/meminfo`).
-The config half round-trips through `POST`.
+`GET /<id>` returns the node's current config (`ports`), the OS user the process runs as, and
+`stats`, the host values that change. The config half round-trips through `POST`.
+
+## Absent values
+
+A value the host cannot supply is left out of `stats` and of the inventory. It is never `0`,
+`null` or an empty string. Windows has no load average, a virtual machine may have no temperature
+sensor, and reading a mainboard serial number may need privileges the node does not have.
+`cpu_used_pct` compares two samples, so the first health response after a start leaves it out.
+
+The facts cover hardware and the system only. User accounts, processes, the host name and IP
+addresses are not reported.
 
 ## Proxy targets
 

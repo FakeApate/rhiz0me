@@ -11,8 +11,8 @@ plane: the operator drives a private estate of nodes, not a shared public servic
   and client-auth credential compile-time baked in, and certifies the binary through the `Trust DB`.
 - **Watches the estate.** The `Monitor` mirrors the roster, probes each node over Tor, and pushes
   reachability and host telemetry to the `Operator` live.
-- **Configures nodes.** Port maps and inventory probes are pushed through the Monitor and
-  reconciled on every successful probe. The node is diskless, so the Monitor is the durable source
+- **Configures nodes.** Port maps are pushed through the Monitor and reconciled on every
+  successful probe. The node is diskless, so the Monitor is the durable source
   of intent.
 - **Proxies services.** Every onion virtual port other than management maps to an upstream on the
   host: a raw TCP splice, or an HTTP forward with a rewritten `Host` header.
@@ -61,6 +61,7 @@ overwrites an existing key.
 # Push a port map and inspect the host
 ./operatorctl monitor config set <node-id> --port 8080=127.0.0.1:3000
 ./operatorctl monitor sysinfo <node-id>
+./operatorctl monitor inventory <node-id>
 
 # Audit and build history
 ./operatorctl monitor events

@@ -44,7 +44,7 @@ packages, and the shared store contract tests.
 | `health_samples` | One probe result per row: reachability, RTT, detail. |
 | `node_config` | Last observed config per node. |
 | `node_desired_config` | Operator intent per node, plus apply state and last rejection. |
-| `node_sysinfo` | Last observed parsed host telemetry per node. |
+| `node_sysinfo` | Last observed host stats per node, as JSON. |
 | `events` | Structured audit and operational events. |
 | `builds` | Durable build-job summaries mirrored from the Factory. |
 

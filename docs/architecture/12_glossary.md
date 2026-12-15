@@ -27,7 +27,9 @@
 | `credgen` | The Rust minter. Writes the onion identity, client-auth keypair, and onion address for one node. |
 | `gRPC` / Connect | The typed contract protocol for service-to-service seams. Connect is the HTTP implementation; the contracts are protobuf (`factory.v1`, `monitor.v1`). |
 | JSON over Tor | The `Tor Client` to `Node` protocol. Keeps the node small, with no extra serialization runtime. |
-| Config push | A full-state replace of `NodeConfig` (`ports` and `inventory`) to the node, written by `PushConfig` and reconciled by the prober. The node rejects unknown fields. |
+| Host stats | The host values that change (uptime, CPU use, load average, memory, swap, temperatures), carried by every health response. A value the host cannot supply is absent. |
+| Hardware inventory | The host values that rarely change (operating system, CPU, memory size, mainboard, product, disks, network interfaces), read on demand. |
+| Config push | A full-state replace of `NodeConfig` (`ports`) to the node, written by `PushConfig` and reconciled by the prober. The node rejects unknown fields. |
 | Port proxy | The node capability that maps an onion virtual port to an upstream `host:port` (raw TCP splice) or an `http://host:port` (HTTP forward with a rewritten `Host` header, WebSocket upgrades tunnelled). |
 | Management port | Virtual port 80 on the onion service. It carries the JSON control plane and is never a valid `ports` key. |
 | `rhiz0me-migrate` | One-shot migrator (`services/cmd/migrate`) that applies `db/<database>/migrations` to Postgres. The services never self-migrate. |
