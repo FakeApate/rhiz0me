@@ -46,7 +46,7 @@ passes on a clean clone.
 | `just fmt` / `just fmt-check` | format or verify every toolchain. |
 | `just generated-check` | proto, sqlc, and Atlas drift; fails on a stale committed artifact. |
 | `just docker-build` | builds every deployment image. |
-| `just stack-up` / `stack-nuke` | compose stack up, and down with volumes removed. |
+| `just stack-up` / `stack-nuke` | compose stack up, and down with volumes and minted operator binaries removed. |
 | `just mint-operator <name> [arch]` | mint an operator binary in the running builder and copy it to the repo root (ADR 0009). |
 
 CI (`.github/workflows/ci.yaml`) runs the RFC-safe subset: Rust fmt/clippy/tests, Go vet/tests,

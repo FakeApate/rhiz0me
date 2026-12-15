@@ -213,8 +213,10 @@ stack-down:
     {{compose}} down
 
 # Stop the stack AND remove all volumes (DESTROYS data, keys, artifacts).
+# Minted operators carry keys of the removed stack, so they go with it.
 stack-nuke:
     {{compose}} down -v
+    rm -f {{root}}/operatorctl-*-linux-*
 
 stack-ps:
     {{compose}} ps
