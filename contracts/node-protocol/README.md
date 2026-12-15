@@ -51,8 +51,9 @@ exchange; the `Node` pushes nothing.
 
 ## Health response
 
-`GET /<id>` returns the node's current config (`ports`), the OS user the process runs as, and
-`stats`, the host values that change. The config half round-trips through `POST`.
+`GET /<id>` returns the node's current config (`ports`), the OS user the process runs as (its
+numeric id until the node knows the name), and `stats`, the host values that change. The config
+half round-trips through `POST`.
 
 ## Absent values
 

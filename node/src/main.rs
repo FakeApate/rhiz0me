@@ -59,19 +59,6 @@ struct HealthResponse {
     stats: host::Stats,
 }
 
-fn host_user() -> String {
-    unsafe {
-        let uid = libc::geteuid();
-        let pw = libc::getpwuid(uid);
-        if pw.is_null() {
-            return uid.to_string();
-        }
-        std::ffi::CStr::from_ptr((*pw).pw_name)
-            .to_string_lossy()
-            .into_owned()
-    }
-}
-
 fn config_to_wire(cfg: &Config) -> wire::NodeConfig {
     wire::NodeConfig {
         ports: cfg
@@ -164,6 +151,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let nickname = HsNickname::new("node".to_string())?;
 
+    host::resolve_user();
     let ram_dir = host::runtime_dir(NODE_ID);
     let mut config_builder = TorClientConfig::builder();
     let storage = config_builder.storage();
@@ -280,7 +268,7 @@ async fn get_config(State(state): State<AppState>) -> Result<Json<HealthResponse
     };
     Ok(Json(HealthResponse {
         config: wire,
-        user: host_user(),
+        user: host::user(),
         stats: read_host(host::stats).await?,
     }))
 }

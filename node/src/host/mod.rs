@@ -2,7 +2,7 @@
 //! module per operating system holds what the crate does not cover.
 
 use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::sync::{LazyLock, Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, Once, OnceLock, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -166,6 +166,55 @@ impl<T: Send + 'static> Guarded<T> {
             *pending = Some(rx);
         }
         value
+    }
+}
+
+static USER: Resolved = Resolved::new(backend::user_name, backend::user_id);
+
+/// Starts looking up the account name the node runs as, on a thread of its own.
+pub fn resolve_user() {
+    USER.start();
+}
+
+/// The account the node runs as. It never waits: until the name is known, or when the host
+/// has none, it is the numeric user id.
+pub fn user() -> String {
+    USER.get()
+}
+
+/// A value whose lookup can block, read once on its own thread. Callers get the fallback until
+/// it arrives.
+struct Resolved {
+    lookup: fn() -> Option<String>,
+    fallback: fn() -> String,
+    started: Once,
+    value: OnceLock<String>,
+}
+
+impl Resolved {
+    const fn new(lookup: fn() -> Option<String>, fallback: fn() -> String) -> Self {
+        Self {
+            lookup,
+            fallback,
+            started: Once::new(),
+            value: OnceLock::new(),
+        }
+    }
+
+    fn start(&'static self) {
+        self.started.call_once(|| {
+            // A failed spawn leaves the fallback in place, which is also correct.
+            let _ = thread::Builder::new().spawn(move || {
+                if let Some(v) = (self.lookup)() {
+                    let _ = self.value.set(v);
+                }
+            });
+        });
+    }
+
+    fn get(&'static self) -> String {
+        self.start();
+        self.value.get().cloned().unwrap_or_else(self.fallback)
     }
 }
 
@@ -404,6 +453,41 @@ mod tests {
             }
         };
         assert!(fresh > 1, "returns the late value");
+    }
+
+    #[test]
+    fn the_name_lookup_never_holds_up_a_caller() {
+        static RELEASE: Mutex<()> = Mutex::new(());
+        static NAME: Resolved = Resolved::new(
+            || {
+                drop(RELEASE.lock());
+                Some("node".to_string())
+            },
+            || "1000".to_string(),
+        );
+        let held = RELEASE.lock().unwrap();
+        let start = Instant::now();
+        assert_eq!(NAME.get(), "1000");
+        assert_eq!(NAME.get(), "1000");
+        assert!(
+            start.elapsed() < Duration::from_millis(100),
+            "waits for the lookup"
+        );
+
+        drop(held);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while NAME.get() != "node" {
+            assert!(Instant::now() < deadline, "never takes the name");
+            thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn a_failed_lookup_keeps_the_id() {
+        static NAME: Resolved = Resolved::new(|| None, || "1000".to_string());
+        NAME.start();
+        thread::sleep(Duration::from_millis(50));
+        assert_eq!(NAME.get(), "1000");
     }
 
     #[test]
