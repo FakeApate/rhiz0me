@@ -1,7 +1,6 @@
 #![deny(clippy::print_stdout, clippy::print_stderr)]
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::str::FromStr as _;
 use std::sync::Arc;
 
@@ -27,6 +26,8 @@ use tor_keymgr::config::ArtiKeystoreKind;
 use tor_proto::stream::IncomingStreamRequest;
 
 mod features;
+#[allow(dead_code)]
+mod host;
 mod wire;
 
 pub(crate) use features::proxy::{ProxyMode, parse_target, proxy_http, proxy_to, validate_target};
@@ -172,7 +173,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     let nickname = HsNickname::new("node".to_string())?;
 
-    let ram_dir = ephemeral_runtime_dir();
+    let ram_dir = host::runtime_dir(NODE_ID);
     let mut config_builder = TorClientConfig::builder();
     let storage = config_builder.storage();
     storage.cache_dir(CfgPath::new_literal(ram_dir.join("cache")));
@@ -279,23 +280,6 @@ async fn log_request(
     let resp = next.run(req).await;
     tracing::info!(%method, %uri, status = %resp.status(), "request");
     resp
-}
-
-fn ephemeral_runtime_dir() -> PathBuf {
-    let base = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_dir())
-        .or_else(|| Some(PathBuf::from("/dev/shm")).filter(|p| p.is_dir()))
-        .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join(format!(".node-{NODE_ID}"));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::create_dir_all(&dir);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-    }
-    dir
 }
 
 async fn get_config(State(state): State<AppState>) -> Json<HealthResponse> {

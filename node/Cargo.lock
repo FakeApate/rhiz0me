@@ -2323,6 +2323,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sysinfo",
  "tokio",
  "tor-cell",
  "tor-config",
