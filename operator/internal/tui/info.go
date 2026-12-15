@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"time"
 
+	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/fakeapate/rhiz0me/operator/console"
 )
@@ -15,6 +17,7 @@ import (
 const (
 	fetchTimeout = 60 * time.Second // GetSysInfo goes over Tor
 	fileRefresh  = 10 * time.Second // pause between fetches while a file is open
+	maxFactName  = 36
 )
 
 // splitPane divides h lines between a table of rows and the pane open below it, less the
@@ -24,20 +27,29 @@ func splitPane(h, rows int) (tableH, paneH int) {
 	return tableH, max(h-tableH-1, 1)
 }
 
-// fetchRequestMsg asks the app to fetch a node's host inventory.
-type fetchRequestMsg struct{ id string }
-
-// fetchDoneMsg is the result of a host inventory fetch; the core holds the data.
-type fetchDoneMsg struct {
+// fetchKey names what a live fetch reads: a node and the tab that shows it.
+type fetchKey struct {
 	id  string
+	tab tab
+}
+
+// fetchRequestMsg asks the app to fetch host facts.
+type fetchRequestMsg fetchKey
+
+// fetchDoneMsg is the result of a fetch; the core holds the data.
+type fetchDoneMsg struct {
+	fetchKey
 	err error
 }
 
-func fetchCmd(core *console.Core, id string) tea.Cmd {
+func fetchCmd(core *console.Core, k fetchKey) tea.Cmd {
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), fetchTimeout)
 		defer cancel()
-		return fetchDoneMsg{id: id, err: core.RefreshHostSources(ctx, id)}
+		if k.tab == tabSysinfo {
+			return fetchDoneMsg{k, core.RefreshSysInfo(ctx, k.id)}
+		}
+		return fetchDoneMsg{k, core.RefreshHostSources(ctx, k.id)}
 	}
 }
 
@@ -49,14 +61,14 @@ func (d *detailModel) infoKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
 	}
 	switch s := msg.String(); {
 	case s == "r" && (d.tab == tabSysinfo || d.tab == tabInventory):
-		id := d.node.ID
-		return func() tea.Msg { return fetchRequestMsg{id: id} }, true
+		k := fetchKey{d.node.ID, d.tab}
+		return func() tea.Msg { return fetchRequestMsg(k) }, true
 	case s == "enter" && d.tab == tabInventory:
 		if row, ok := d.selectedRow(); ok {
 			d.openPane(row.Key)
 			if _, cached := d.host.Files[row.Key]; !cached { // configured after the last fetch
-				id := d.node.ID
-				return func() tea.Msg { return fetchRequestMsg{id: id} }, true
+				k := fetchKey{d.node.ID, d.tab}
+				return func() tea.Msg { return fetchRequestMsg(k) }, true
 			}
 		}
 		return nil, true
@@ -130,15 +142,23 @@ func (d detailModel) inventoryText(path string, now time.Time) string {
 	return head + "\n" + body
 }
 
-// fetchStatus is the spinner while a fetch runs, or the last fetch error.
-func (d detailModel) fetchStatus() string {
-	switch {
-	case d.refreshing:
-		return "\n\n" + d.spin.View() + " fetching"
-	case d.hostOK && d.host.Err != "":
-		return "\n\n" + errStyle.Render("fetch failed: "+d.host.Err)
+// fetchHint is the line below the facts: the spinner while a fetch runs, else the key.
+func (d detailModel) fetchHint() string {
+	if d.refreshing {
+		return d.spin.View() + " fetching"
 	}
-	return ""
+	return faintStyle.Render("r fetch live")
+}
+
+// factRows lays out facts as a two-column table as wide as its longest label.
+func factRows(w int, facts []console.Fact) ([]table.Column, []table.Row) {
+	nameW := len("NAME")
+	rows := make([]table.Row, len(facts))
+	for i, f := range facts {
+		nameW = max(nameW, lipgloss.Width(f.Label))
+		rows[i] = table.Row{f.Label, f.Value}
+	}
+	return fitColumns(w, []table.Column{{Title: "NAME", Width: min(nameW, maxFactName)}, {Title: "VALUE"}}), rows
 }
 
 // prettyJSON indents s when it is JSON and returns it as is otherwise.

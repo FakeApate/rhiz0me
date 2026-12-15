@@ -23,16 +23,11 @@ type ConfigView struct {
 	Inventory []string
 }
 
-// SysInfoView is the node's last-observed host metrics; Present distinguishes
-// "absent" from "all zero".
+// SysInfoView is the node's last-observed host telemetry. Present is false until the node
+// was probed.
 type SysInfoView struct {
-	Present    bool
-	UptimeS    int64
-	Load1      float64
-	Load5      float64
-	Load15     float64
-	MemUsedPct float64
-	User       string // the OS user the node process runs as, as the node reports it
+	Present bool
+	Facts   []Fact
 }
 
 // NodeView is the render-ready monitoring view of one node.
@@ -593,16 +588,7 @@ func nodeViewFromProto(n *monitorv1.Node) NodeView {
 	v.Pending = n.GetPending()
 	v.ConfigError = n.GetConfigError()
 	if si := n.GetSysinfo(); si != nil {
-		v.SysInfo = sysInfoView(si)
-	}
-	return v
-}
-
-func sysInfoView(si *monitorv1.SysInfo) SysInfoView {
-	v := SysInfoView{Present: true, UptimeS: si.GetUptimeS(), Load1: si.GetLoad1(),
-		Load5: si.GetLoad5(), Load15: si.GetLoad15(), User: si.GetUser()}
-	if total := si.GetMemTotalBytes(); total > 0 {
-		v.MemUsedPct = 100 * float64(si.GetMemUsedBytes()) / float64(total)
+		v.SysInfo = SysInfoView{Present: true, Facts: SysInfoFacts(si)}
 	}
 	return v
 }
@@ -690,9 +676,24 @@ func lifecycleStr(l factoryv1.Lifecycle) string {
 	return "active"
 }
 
-// RefreshHostSources fetches the node's host inventory and caches it, and stores the
-// live sysinfo from the same response in the node's view. On error the old Files and
-// FetchedAt stay and Err is set.
+// RefreshSysInfo fetches the node's host telemetry live and stores it in the node's view.
+func (c *Core) RefreshSysInfo(ctx context.Context, id string) error {
+	resp, err := c.mc.GetSysInfo(ctx, id)
+	if err != nil {
+		return err
+	}
+	c.mu.Lock()
+	if n, held := c.nodes[id]; held { // a removed node stays removed
+		n.SysInfo = SysInfoView{Present: true, Facts: SysInfoFacts(resp.GetSysinfo())}
+		c.nodes[id] = n
+	}
+	c.mu.Unlock()
+	c.notify()
+	return nil
+}
+
+// RefreshHostSources fetches the node's host inventory and caches it. On error the old
+// Files and FetchedAt stay and Err is set.
 func (c *Core) RefreshHostSources(ctx context.Context, id string) error {
 	resp, err := c.mc.GetSysInfo(ctx, id)
 	c.mu.Lock()
@@ -701,10 +702,6 @@ func (c *Core) RefreshHostSources(ctx context.Context, id string) error {
 		v.Err = err.Error()
 	} else {
 		v = HostSourcesView{Files: resp.GetHost(), FetchedAt: time.Now()}
-		if n, held := c.nodes[id]; held && resp.GetSysinfo() != nil { // a removed node stays removed
-			n.SysInfo = sysInfoView(resp.GetSysinfo())
-			c.nodes[id] = n
-		}
 	}
 	c.hostSources[id] = v
 	c.mu.Unlock()

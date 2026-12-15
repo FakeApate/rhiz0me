@@ -60,16 +60,13 @@ func TestMonitorSysInfo(t *testing.T) {
 		SysInfoFn: func(*monitorv1.GetSysInfoRequest) (*monitorv1.GetSysInfoResponse, error) {
 			return &monitorv1.GetSysInfoResponse{
 				Sysinfo: &monitorv1.SysInfo{UptimeS: proto.Int64(1234), MemTotalBytes: proto.Uint64(100), MemUsedBytes: proto.Uint64(42)},
-				Host:    map[string]string{"/etc/hostname": "node-a"},
 			}, nil
 		},
 	})
 	out := run(t, "monitor", "sysinfo", "n1", "--monitor-addr", addr)
-	if !strings.Contains(out, "1234") {
-		t.Fatalf("sysinfo output: %q", out)
-	}
-	raw := run(t, "monitor", "sysinfo", "n1", "--raw", "--monitor-addr", addr)
-	if !strings.Contains(raw, "/etc/hostname") {
-		t.Fatalf("raw sysinfo output: %q", raw)
+	for _, want := range []string{"uptime", "20m", "cpu", "not available"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q: %q", want, out)
+		}
 	}
 }

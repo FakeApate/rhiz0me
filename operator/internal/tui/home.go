@@ -365,7 +365,7 @@ var tabNames = [...]string{"Ports", "Inventory", "Sysinfo", "Health", "Events"}
 func (t tab) String() string { return tabNames[t] }
 
 // detailModel is the selected node's header, tab bar and the active tab's body.
-// Ports, Inventory and Events render through one table; Sysinfo and Health are text.
+// All tabs but Health render through one table.
 type detailModel struct {
 	tab     tab
 	node    *console.NodeView
@@ -464,6 +464,9 @@ func (d *detailModel) refresh() {
 		for _, r := range d.rows {
 			rows = append(rows, table.Row{r.Key, string(r.State)})
 		}
+	case tabSysinfo:
+		h-- // fetch hint
+		cols, rows = factRows(d.width, n.SysInfo.Facts)
 	case tabEvents:
 		cols = fitColumns(d.width, []table.Column{{Title: "WHEN", Width: 8}, {Title: "SEVERITY", Width: 8}, {Title: "TYPE", Width: 16}, {Title: "MESSAGE"}})
 		now := time.Now()
@@ -581,13 +584,10 @@ func (d detailModel) selectedRow() (configRow, bool) {
 func (d detailModel) body(n console.NodeView) string {
 	switch d.tab {
 	case tabSysinfo:
-		s := n.SysInfo
-		if !s.Present {
-			return faintStyle.Render("no sysinfo reported yet, r to fetch") + d.fetchStatus()
+		if !n.SysInfo.Present {
+			return faintStyle.Render("no stats reported yet") + "\n" + d.fetchHint()
 		}
-		out := fmt.Sprintf("uptime  %s\nload    %.2f %.2f %.2f\nmemory  %.0f%% used\nuser    %s",
-			time.Duration(s.UptimeS)*time.Second, s.Load1, s.Load5, s.Load15, s.MemUsedPct, s.User)
-		return out + d.fetchStatus()
+		return d.table.View() + "\n" + d.fetchHint()
 	case tabHealth:
 		rtt := "-"
 		if n.Reachability == "reachable" {

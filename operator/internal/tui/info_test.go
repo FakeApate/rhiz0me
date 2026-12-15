@@ -206,13 +206,29 @@ func TestSysinfoRefresh(t *testing.T) {
 		t.Fatalf("calls: %d", env.calls.Load())
 	}
 	c := content(a)
-	for _, want := range []string{"2h0m0s", "0.50 1.25 2.00", "61% used", "rhiz0me"} {
+	for _, want := range []string{"2h 0m", "0.50 1.25 2.00", "(61%)", "rhiz0me"} {
 		if !strings.Contains(c, want) {
 			t.Fatalf("missing %q:\n%s", want, c)
 		}
 	}
 	if a.home.detail.refreshing {
 		t.Fatal("still refreshing")
+	}
+}
+
+func TestSysinfoScrolls(t *testing.T) {
+	si := &monitorv1.SysInfo{User: "node"}
+	for i := range 60 {
+		si.Temperatures = append(si.Temperatures, &monitorv1.Temperature{Label: fmt.Sprintf("sensor-%02d", i), Celsius: 40})
+	}
+	a, _ := newInfoApp(t, &infoEnv{sysinfo: si}, nil, "n1")
+	a, _ = send(a, tea.WindowSizeMsg{Width: 120, Height: 24}, press("3"))
+	if c := content(a); strings.Contains(c, "sensor-59") || !strings.Contains(c, "uptime") {
+		t.Fatalf("want the first rows:\n%s", c)
+	}
+	a, _ = send(a, press("G"))
+	if c := content(a); !strings.Contains(c, "sensor-59") {
+		t.Fatalf("G does not reach the last sensor:\n%s", c)
 	}
 }
 

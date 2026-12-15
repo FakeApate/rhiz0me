@@ -485,7 +485,7 @@ func TestPortsKeyHint(t *testing.T) {
 
 func TestSpinnerTicksReachHomeBehindOverlay(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
-	a.fetching["n1"] = true
+	a.fetching[fetchKey{"n1", a.home.detail.tab}] = true
 	a, _ = send(a, press("?"))
 	_, cmd := send(a, a.home.detail.spin.Tick())
 	if cmd == nil {

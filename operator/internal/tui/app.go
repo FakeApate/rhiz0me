@@ -54,9 +54,9 @@ type app struct {
 	events      eventsModel
 	builds      buildsModel
 	buildTabs   []*buildModel
-	buildGen    int             // the last watch generation handed to a build tab
-	fetching    map[string]bool // nodes with a host inventory fetch in flight
-	nextRefresh time.Time       // when an open file is due its next fetch
+	buildGen    int               // the last watch generation handed to a build tab
+	fetching    map[fetchKey]bool // live fetches in flight
+	nextRefresh time.Time         // when an open file is due its next fetch
 	overlay     overlay
 	snap        console.Snapshot
 	keys        keyMap
@@ -68,7 +68,7 @@ type app struct {
 }
 
 func newApp(d Deps) app {
-	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), builds: newBuilds(), fetching: map[string]bool{}, keys: newKeyMap()}
+	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), builds: newBuilds(), fetching: map[fetchKey]bool{}, keys: newKeyMap()}
 	a.home.detail.hostFn = d.Core.HostSourcesFor
 	a.home.setSnapshot(a.snap)
 	a.events.setEvents(a.snap.Events)
@@ -115,7 +115,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		cmd = tea.Batch(a.applySnapshot(), tick())
 		if a.fileOpen() && !time.Now().Before(a.nextRefresh) {
-			cmd = tea.Batch(cmd, a.startFetch(a.home.selected))
+			cmd = tea.Batch(cmd, a.startFetch(fetchKey{a.home.selected, tabInventory}))
 		}
 	case flashMsg:
 		cmd = a.flash(msg.text, msg.isErr)
@@ -135,9 +135,9 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.home.detail.stage = nil
 		cmd = a.handleKey(msg.key)
 	case fetchRequestMsg:
-		cmd = a.startFetch(msg.id)
+		cmd = a.startFetch(fetchKey(msg))
 	case fetchDoneMsg:
-		delete(a.fetching, msg.id)
+		delete(a.fetching, msg.fetchKey)
 		a.nextRefresh = time.Now().Add(fileRefresh)
 		a.snap = a.deps.Core.Snapshot() // the fetch stored live sysinfo
 		cmd = a.applySnapshot()
@@ -206,7 +206,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, c)
 	}
 	was := a.home.detail.refreshing
-	a.home.detail.refreshing = a.fetching[a.home.selected]
+	a.home.detail.refreshing = a.fetching[fetchKey{a.home.selected, a.home.detail.tab}]
 	if a.home.detail.refreshing != was {
 		a.home.detail.fillPane()
 	}
@@ -216,13 +216,13 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
-// startFetch fetches a node's host inventory unless one is already running.
-func (a *app) startFetch(id string) tea.Cmd {
-	if a.fetching[id] {
+// startFetch starts a live fetch unless the same one is already running.
+func (a *app) startFetch(k fetchKey) tea.Cmd {
+	if a.fetching[k] {
 		return nil
 	}
-	a.fetching[id] = true
-	return fetchCmd(a.deps.Core, id)
+	a.fetching[k] = true
+	return fetchCmd(a.deps.Core, k)
 }
 
 // fileOpen is whether an inventory file of a live node is on screen.
@@ -242,7 +242,7 @@ func (a *app) autoFetch() tea.Cmd {
 	if _, ok := a.deps.Core.HostSourcesFor(id); ok {
 		return nil
 	}
-	return a.startFetch(id)
+	return a.startFetch(fetchKey{id, tabInventory})
 }
 
 // openNode focuses the Dashboard with the node selected, asking first when the node on screen has

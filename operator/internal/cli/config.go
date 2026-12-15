@@ -6,12 +6,14 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"text/tabwriter"
 
 	"connectrpc.com/connect"
 	"github.com/spf13/cobra"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
+	"github.com/fakeapate/rhiz0me/operator/console"
 )
 
 func configCommand(opts *options) *cobra.Command {
@@ -110,9 +112,8 @@ func configSet(opts *options) *cobra.Command {
 }
 
 func sysinfoCommand(opts *options) *cobra.Command {
-	var raw bool
-	c := &cobra.Command{
-		Use: "sysinfo <id>", Short: "Read a node's host sysinfo live over Tor", Args: cobra.ExactArgs(1),
+	return &cobra.Command{
+		Use: "sysinfo <id>", Short: "Read a node's host stats live over Tor", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
 			resp, err := opts.monitorClient().GetSysInfo(cmd.Context(), id)
@@ -123,28 +124,17 @@ func sysinfoCommand(opts *options) *cobra.Command {
 			if opts.json {
 				return writeProtoJSON(w, resp)
 			}
-			if raw {
-				keys := make([]string, 0, len(resp.GetHost()))
-				for k := range resp.GetHost() {
-					keys = append(keys, k)
-				}
-				sort.Strings(keys)
-				for _, k := range keys {
-					fmt.Fprintf(w, "=== %s ===\n%s\n", k, resp.GetHost()[k])
-				}
-				return nil
-			}
-			si := resp.GetSysinfo()
-			fmt.Fprintf(w, "uptime_s:     %d\n", si.GetUptimeS())
-			fmt.Fprintf(w, "load:         %.2f %.2f %.2f\n", si.GetLoad1(), si.GetLoad5(), si.GetLoad15())
-			if total := si.GetMemTotalBytes(); total > 0 {
-				fmt.Fprintf(w, "mem_used_pct: %.1f\n", 100*float64(si.GetMemUsedBytes())/float64(total))
-			}
-			return nil
+			return printFacts(w, console.SysInfoFacts(resp.GetSysinfo()))
 		},
 	}
-	c.Flags().BoolVar(&raw, "raw", false, "dump the raw inventory (path -> verbatim contents)")
-	return c
+}
+
+func printFacts(w io.Writer, facts []console.Fact) error {
+	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
+	for _, f := range facts {
+		fmt.Fprintf(tw, "%s\t%s\n", f.Label, f.Value)
+	}
+	return tw.Flush()
 }
 
 // printConfig renders a NodeConfig's ports + inventory, or "(none)".
