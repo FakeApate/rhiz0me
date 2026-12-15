@@ -141,10 +141,10 @@ docs-check:
 # ---------------------------------------------------------------------------
 
 db-migration-trust name:
-    cd db && {{root}}/scripts/atlas.sh migrate diff {{name}} --env trust
+    ./scripts/atlas-pg.sh migrate diff {{name}} --env trust
 
 db-migration-config name:
-    cd db && {{root}}/scripts/atlas.sh migrate diff {{name}} --env config
+    ./scripts/atlas-pg.sh migrate diff {{name}} --env config
 
 db-migration-monitor name:
     cd services/monitor/internal/store && {{root}}/scripts/atlas.sh migrate diff {{name}} --env local
