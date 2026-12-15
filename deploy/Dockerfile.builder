@@ -46,7 +46,7 @@ RUN groupadd -g "$APP_GID" app && useradd -u "$APP_UID" -g "$APP_GID" -m -s /usr
 # naming is `zig-<arch>-<os>-<ver>` (e.g. zig-x86_64-linux-0.16.0); older releases used
 # `zig-<os>-<arch>-<ver>`, so the download URL below is coupled to the pinned version.
 ARG ZIG_VERSION=0.16.0
-ARG CARGO_ZIGBUILD_VERSION=0.22.3
+ARG CARGO_ZIGBUILD_VERSION=0.25.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl xz-utils \
  && rm -rf /var/lib/apt/lists/* \
