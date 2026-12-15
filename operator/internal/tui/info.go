@@ -14,8 +14,15 @@ import (
 
 const (
 	fetchTimeout = 60 * time.Second // GetSysInfo goes over Tor
-	paneHeight   = 7
+	fileRefresh  = 10 * time.Second // pause between fetches while a file is open
 )
+
+// splitPane divides h lines between a table of rows and the pane open below it, less the
+// pane's title line. The table keeps its header and its rows, up to a third of h.
+func splitPane(h, rows int) (tableH, paneH int) {
+	tableH = max(min(rows+1, h/3), 2)
+	return tableH, max(h-tableH-1, 1)
+}
 
 // fetchRequestMsg asks the app to fetch a node's host inventory.
 type fetchRequestMsg struct{ id string }
@@ -47,6 +54,10 @@ func (d *detailModel) infoKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
 	case s == "enter" && d.tab == tabInventory:
 		if row, ok := d.selectedRow(); ok {
 			d.openPane(row.Key)
+			if _, cached := d.host.Files[row.Key]; !cached { // configured after the last fetch
+				id := d.node.ID
+				return func() tea.Msg { return fetchRequestMsg{id: id} }, true
+			}
 		}
 		return nil, true
 	case s == "enter" && d.tab == tabEvents:
@@ -111,7 +122,10 @@ func (d detailModel) inventoryText(path string, now time.Time) string {
 	}
 	body, ok := d.host.Files[path]
 	if !ok {
-		body = "no contents for " + path
+		body = "no contents for " + path + ": not applied yet, or the node cannot read it"
+		if d.refreshing {
+			body = faintStyle.Render("fetching…")
+		}
 	}
 	return head + "\n" + body
 }

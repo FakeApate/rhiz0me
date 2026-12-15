@@ -441,12 +441,7 @@ func (d *detailModel) refresh() {
 			h--
 		}
 	}
-	if d.paneOpen {
-		h -= paneHeight + 1
-	}
-	d.table.SetHeight(max(h, 1))
 	d.pane.SetWidth(max(d.width, 1))
-	d.pane.SetHeight(paneHeight)
 	d.hostOK = false
 	if d.hostFn != nil {
 		d.host, d.hostOK = d.hostFn(n.ID)
@@ -483,10 +478,18 @@ func (d *detailModel) refresh() {
 		return
 	}
 	defer d.fillPane()
+	if d.paneOpen {
+		var ph int
+		h, ph = splitPane(h, len(rows))
+		d.pane.SetHeight(ph)
+	}
+	d.table.SetHeight(max(h, 1))
 	d.table.SetColumns(cols)
 	d.table.SetRows(rows)
-	if len(rows) > 0 && d.table.Cursor() < 0 { // an empty table parks the cursor at -1
-		d.table.SetCursor(0)
+	// An empty table parks the cursor at -1; an open pane shrinks the table, and only
+	// SetCursor scrolls the selected row back into view.
+	if len(rows) > 0 && (d.table.Cursor() < 0 || d.paneOpen) {
+		d.table.SetCursor(max(d.table.Cursor(), 0))
 	}
 }
 
@@ -598,6 +601,9 @@ func (d detailModel) body(n console.NodeView) string {
 		hint := "a add  e edit  x remove  u undo  U undo all  p push"
 		if d.tab == tabInventory {
 			hint = "a add  x remove  u undo  U undo all  p push"
+			if len(d.rows) == 0 {
+				t = faintStyle.Render("no files configured: add a path, then push")
+			}
 		}
 		t += "\n" + faintStyle.Render(hint)
 	}

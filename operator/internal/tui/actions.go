@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"connectrpc.com/connect"
 
 	"github.com/fakeapate/rhiz0me/operator/client"
@@ -22,7 +25,7 @@ const actionTimeout = 2 * time.Minute
 // a dialog drops results whose from is not itself.
 type downloadDoneMsg struct {
 	from *downloadDialog
-	note string
+	bin  string
 	err  error
 }
 
@@ -101,6 +104,7 @@ type downloadDialog struct {
 	busy    bool
 	cancel  context.CancelFunc
 	err     string
+	done    string // the downloaded binary's path; the dialog then waits for a key
 }
 
 func newDownloadDialog(f *client.Client, n console.NodeView) *downloadDialog {
@@ -125,9 +129,12 @@ func (d *downloadDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			d.err = downloadErrText(msg.err)
 			return d, nil
 		}
-		return d, tea.Batch(closeOverlay, flashCmd(msg.note, false))
+		d.done = msg.bin
+		return d, nil
 	case tea.KeyPressMsg:
 		switch {
+		case d.done != "":
+			return d, closeOverlay
 		case msg.String() == "esc": // literal: these dialogs take typed text, so q is not Back
 			if d.busy {
 				d.cancel()
@@ -141,6 +148,14 @@ func (d *downloadDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				d.err = "folder is empty"
 				return d, nil
 			}
+			dir, err := expandHome(dir)
+			if err == nil {
+				dir, err = filepath.Abs(dir) // the result names the full path
+			}
+			if err != nil {
+				d.err = err.Error()
+				return d, nil
+			}
 			if d.node.ManifestSHA256 == "" {
 				d.err = "no Trust DB digest for this node yet, cannot verify"
 				return d, nil
@@ -151,14 +166,26 @@ func (d *downloadDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			f, id, sum := d.factory, d.node.ID, d.node.ManifestSHA256
 			return d, func() tea.Msg {
 				defer cancel()
-				_, _, err := f.DownloadVerified(ctx, id, sum, dir)
-				return downloadDoneMsg{from: d, note: "downloaded to " + dir, err: err}
+				bin, _, err := f.DownloadVerified(ctx, id, sum, dir)
+				return downloadDoneMsg{from: d, bin: bin, err: err}
 			}
 		}
 	}
 	var cmd tea.Cmd
 	d.input, cmd = d.input.Update(msg)
 	return d, cmd
+}
+
+// expandHome resolves a leading ~ or ~/, which no shell expands in typed dialog text.
+func expandHome(path string) (string, error) {
+	if path != "~" && !strings.HasPrefix(path, "~/") {
+		return path, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve ~: %w", err)
+	}
+	return filepath.Join(home, path[1:]), nil
 }
 
 // downloadErrText names the failed check; ErrTargetExists already names the file.
@@ -176,6 +203,10 @@ func downloadErrText(err error) string {
 }
 
 func (d *downloadDialog) View() tea.View {
+	if d.done != "" {
+		return tea.NewView(okStyle.Render("downloaded and verified") + "\n" + lipgloss.Wrap(d.done, 70, "/") +
+			"\n\n" + faintStyle.Render("any key closes"))
+	}
 	s := "Folder for node and manifest.json\n" + d.input.View() + "\n"
 	switch {
 	case d.busy:
