@@ -94,8 +94,16 @@ func TestDownloadDialogDefaultsAndWrites(t *testing.T) {
 			t.Fatalf("%s not written: %v", f, err)
 		}
 	}
-	if a.overlay != nil || !strings.Contains(a.flashText, dir) {
-		t.Fatalf("overlay %v, flash %q", a.overlay, a.flashText)
+	if d := a.overlay.(*downloadDialog); d.done != filepath.Join(dir, "node") {
+		t.Fatalf("done %q", d.done)
+	}
+	a, _ = send(a, clearFlashMsg{seq: a.flashSeq}) // the result outlives a status bar message
+	if c := content(a); !strings.Contains(c, "downloaded and verified") {
+		t.Fatalf("result not shown:\n%s", c)
+	}
+	a, cmd = send(a, press("x"))
+	if a = runAllCmds(a, cmd); a.overlay != nil {
+		t.Fatal("a key did not close the result")
 	}
 }
 
@@ -280,5 +288,25 @@ func TestNodeRemovalClosesDownloadDialog(t *testing.T) {
 	a, _ = send(a, tickMsg{})
 	if a.overlay != nil {
 		t.Fatalf("dialog for a removed node stays open: %T", a.overlay)
+	}
+}
+
+func TestDownloadResolvesHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Chdir(t.TempDir()) // an unresolved ~ would be created here
+	bin := []byte("binary")
+	man := []byte(fmt.Sprintf(`{"binary_sha256":%q}`, sha256Hex(bin)))
+	a := newActionApp(t, sha256Hex(man), artifactFake(man, bin))
+	a, _ = send(a, press("d"))
+	a = typeFolder(a, "~/out")
+	a, cmd := send(a, press("enter"))
+	a = runAllCmds(a, cmd)
+	dir := filepath.Join(home, "out")
+	if _, err := os.Stat(filepath.Join(dir, "node")); err != nil {
+		t.Fatalf("node not in the home folder: %v", err)
+	}
+	if d := a.overlay.(*downloadDialog); d.done != filepath.Join(dir, "node") {
+		t.Fatalf("done %q does not name %s", d.done, dir)
 	}
 }
