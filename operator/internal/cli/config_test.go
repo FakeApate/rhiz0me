@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/proto"
+
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
 )
@@ -57,7 +59,7 @@ func TestMonitorSysInfo(t *testing.T) {
 	addr := monitortest.Start(t, &monitortest.Fake{
 		SysInfoFn: func(*monitorv1.GetSysInfoRequest) (*monitorv1.GetSysInfoResponse, error) {
 			return &monitorv1.GetSysInfoResponse{
-				Sysinfo: &monitorv1.SysInfo{UptimeS: 1234, MemUsedPct: 42},
+				Sysinfo: &monitorv1.SysInfo{UptimeS: proto.Int64(1234), MemTotalBytes: proto.Uint64(100), MemUsedBytes: proto.Uint64(42)},
 				Host:    map[string]string{"/etc/hostname": "node-a"},
 			}, nil
 		},

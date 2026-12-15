@@ -599,8 +599,12 @@ func nodeViewFromProto(n *monitorv1.Node) NodeView {
 }
 
 func sysInfoView(si *monitorv1.SysInfo) SysInfoView {
-	return SysInfoView{Present: true, UptimeS: si.GetUptimeS(), Load1: si.GetLoad1(),
-		Load5: si.GetLoad5(), Load15: si.GetLoad15(), MemUsedPct: si.GetMemUsedPct(), User: si.GetUser()}
+	v := SysInfoView{Present: true, UptimeS: si.GetUptimeS(), Load1: si.GetLoad1(),
+		Load5: si.GetLoad5(), Load15: si.GetLoad15(), User: si.GetUser()}
+	if total := si.GetMemTotalBytes(); total > 0 {
+		v.MemUsedPct = 100 * float64(si.GetMemUsedBytes()) / float64(total)
+	}
+	return v
 }
 
 // archStr / platformStr map the factory record's enums to the contract's string

@@ -439,6 +439,29 @@ func RunContractTests(t *testing.T, s EstateStore, truncate func(context.Context
 		}
 	})
 
+	t.Run("SysInfoKeepsAbsentValues", func(t *testing.T) {
+		uptime, swap := int64(42), uint64(0)
+		if err := s.RecordSysInfo(ctx, "sys1", model.SysInfo{User: "node", HostStats: model.HostStats{
+			UptimeS: &uptime, SwapTotalBytes: &swap,
+			Temperatures: []model.Temperature{{Label: "cpu", Celsius: 47.5}},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		si, ok, err := s.SysInfoFor(ctx, "sys1")
+		if err != nil || !ok {
+			t.Fatalf("SysInfoFor: ok=%v err=%v", ok, err)
+		}
+		if si.UptimeS == nil || *si.UptimeS != 42 || si.SwapTotalBytes == nil || *si.SwapTotalBytes != 0 {
+			t.Fatalf("set values lost: %+v", si)
+		}
+		if si.Load1 != nil || si.User != "node" {
+			t.Fatalf("load1 = %v, user = %q", si.Load1, si.User)
+		}
+		if len(si.Temperatures) != 1 || si.Temperatures[0] != (model.Temperature{Label: "cpu", Celsius: 47.5}) {
+			t.Fatalf("temperatures = %+v", si.Temperatures)
+		}
+	})
+
 	t.Run("ObservedConfigRoundTripsInventory", func(t *testing.T) {
 		if err := s.RecordConfig(ctx, "inv1", model.NodeConfig{
 			Ports:     map[string]string{"8080": "127.0.0.1:3000"},

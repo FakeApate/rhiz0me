@@ -108,15 +108,8 @@ func (p *Prober) probe(ctx context.Context, n model.NodeRecord) {
 						p.logf("prober: record config for %s: %v", id, rerr)
 					}
 					p.reconcile(ctx, n, observed)
-					si := model.ParseHostSysInfo(payload.Host)
-					if si == nil && payload.User != "" {
-						si = &model.SysInfo{}
-					}
-					if si != nil {
-						si.User = payload.User
-						if rerr := p.store.RecordSysInfo(ctx, id, *si); rerr != nil {
-							p.logf("prober: record sysinfo for %s: %v", id, rerr)
-						}
+					if rerr := p.store.RecordSysInfo(ctx, id, payload.SysInfo()); rerr != nil {
+						p.logf("prober: record sysinfo for %s: %v", id, rerr)
 					}
 				}
 			}

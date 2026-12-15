@@ -29,17 +29,46 @@
       "type": "object",
       "additionalProperties": {"type": "string"}
     },
+    "Temperature": {
+      "title": "Temperature",
+      "description": "One temperature sensor.",
+      "type": "object",
+      "required": ["label", "celsius"],
+      "additionalProperties": false,
+      "properties": {
+        "label": {"type": "string"},
+        "celsius": {"type": "number"}
+      }
+    },
+    "HostStats": {
+      "title": "HostStats",
+      "description": "Host values that change. A value the host cannot supply is left out, never 0 or null. cpu_used_pct compares two samples, so the first read after a start leaves it out.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "uptime_s": {"type": "integer", "minimum": 0},
+        "cpu_used_pct": {"type": "number", "minimum": 0, "maximum": 100},
+        "load1": {"type": "number"},
+        "load5": {"type": "number"},
+        "load15": {"type": "number"},
+        "mem_total_bytes": {"type": "integer", "minimum": 0},
+        "mem_used_bytes": {"type": "integer", "minimum": 0},
+        "swap_total_bytes": {"type": "integer", "minimum": 0},
+        "swap_used_bytes": {"type": "integer", "minimum": 0},
+        "temperatures": {"type": "array", "items": {"$ref": "#/$defs/Temperature"}}
+      }
+    },
     "HealthResponse": {
       "title": "HealthResponse",
-      "description": "The GET /<NODE_ID> response: the node's current config flattened alongside `user` (the OS account the node process runs as) and `host`, a snapshot of the cheap health sources (/proc/uptime, /proc/loadavg, /proc/meminfo).",
+      "description": "The GET /<NODE_ID> response: the node's current config flattened alongside `user` (the OS account the node process runs as) and `stats`, the host values that change.",
       "type": "object",
-      "required": ["ports", "user", "host"],
+      "required": ["ports", "user", "stats"],
       "additionalProperties": false,
       "properties": {
         "ports": {"$ref": "#/$defs/NodeConfig/properties/ports"},
         "inventory": {"$ref": "#/$defs/NodeConfig/properties/inventory"},
         "user": {"type": "string"},
-        "host": {"$ref": "#/$defs/HostSources"}
+        "stats": {"$ref": "#/$defs/HostStats"}
       }
     }
   }

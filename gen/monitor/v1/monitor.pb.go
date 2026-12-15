@@ -1414,16 +1414,22 @@ func (x *NodeConfig) GetInventory() []string {
 	return nil
 }
 
+// SysInfo is the host telemetry a node reports. An unset field is a value the host cannot supply.
 type SysInfo struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	UptimeS       int64                  `protobuf:"varint,1,opt,name=uptime_s,json=uptimeS,proto3" json:"uptime_s,omitempty"`
-	Load1         float64                `protobuf:"fixed64,2,opt,name=load1,proto3" json:"load1,omitempty"`
-	Load5         float64                `protobuf:"fixed64,3,opt,name=load5,proto3" json:"load5,omitempty"`
-	Load15        float64                `protobuf:"fixed64,4,opt,name=load15,proto3" json:"load15,omitempty"`
-	MemUsedPct    float64                `protobuf:"fixed64,5,opt,name=mem_used_pct,json=memUsedPct,proto3" json:"mem_used_pct,omitempty"`
-	User          string                 `protobuf:"bytes,6,opt,name=user,proto3" json:"user,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	UptimeS        *int64                 `protobuf:"varint,1,opt,name=uptime_s,json=uptimeS,proto3,oneof" json:"uptime_s,omitempty"`
+	Load1          *float64               `protobuf:"fixed64,2,opt,name=load1,proto3,oneof" json:"load1,omitempty"`
+	Load5          *float64               `protobuf:"fixed64,3,opt,name=load5,proto3,oneof" json:"load5,omitempty"`
+	Load15         *float64               `protobuf:"fixed64,4,opt,name=load15,proto3,oneof" json:"load15,omitempty"`
+	User           string                 `protobuf:"bytes,6,opt,name=user,proto3" json:"user,omitempty"`
+	CpuUsedPct     *float64               `protobuf:"fixed64,7,opt,name=cpu_used_pct,json=cpuUsedPct,proto3,oneof" json:"cpu_used_pct,omitempty"`
+	MemTotalBytes  *uint64                `protobuf:"varint,8,opt,name=mem_total_bytes,json=memTotalBytes,proto3,oneof" json:"mem_total_bytes,omitempty"`
+	MemUsedBytes   *uint64                `protobuf:"varint,9,opt,name=mem_used_bytes,json=memUsedBytes,proto3,oneof" json:"mem_used_bytes,omitempty"`
+	SwapTotalBytes *uint64                `protobuf:"varint,10,opt,name=swap_total_bytes,json=swapTotalBytes,proto3,oneof" json:"swap_total_bytes,omitempty"`
+	SwapUsedBytes  *uint64                `protobuf:"varint,11,opt,name=swap_used_bytes,json=swapUsedBytes,proto3,oneof" json:"swap_used_bytes,omitempty"`
+	Temperatures   []*Temperature         `protobuf:"bytes,12,rep,name=temperatures,proto3" json:"temperatures,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *SysInfo) Reset() {
@@ -1457,36 +1463,29 @@ func (*SysInfo) Descriptor() ([]byte, []int) {
 }
 
 func (x *SysInfo) GetUptimeS() int64 {
-	if x != nil {
-		return x.UptimeS
+	if x != nil && x.UptimeS != nil {
+		return *x.UptimeS
 	}
 	return 0
 }
 
 func (x *SysInfo) GetLoad1() float64 {
-	if x != nil {
-		return x.Load1
+	if x != nil && x.Load1 != nil {
+		return *x.Load1
 	}
 	return 0
 }
 
 func (x *SysInfo) GetLoad5() float64 {
-	if x != nil {
-		return x.Load5
+	if x != nil && x.Load5 != nil {
+		return *x.Load5
 	}
 	return 0
 }
 
 func (x *SysInfo) GetLoad15() float64 {
-	if x != nil {
-		return x.Load15
-	}
-	return 0
-}
-
-func (x *SysInfo) GetMemUsedPct() float64 {
-	if x != nil {
-		return x.MemUsedPct
+	if x != nil && x.Load15 != nil {
+		return *x.Load15
 	}
 	return 0
 }
@@ -1498,6 +1497,100 @@ func (x *SysInfo) GetUser() string {
 	return ""
 }
 
+func (x *SysInfo) GetCpuUsedPct() float64 {
+	if x != nil && x.CpuUsedPct != nil {
+		return *x.CpuUsedPct
+	}
+	return 0
+}
+
+func (x *SysInfo) GetMemTotalBytes() uint64 {
+	if x != nil && x.MemTotalBytes != nil {
+		return *x.MemTotalBytes
+	}
+	return 0
+}
+
+func (x *SysInfo) GetMemUsedBytes() uint64 {
+	if x != nil && x.MemUsedBytes != nil {
+		return *x.MemUsedBytes
+	}
+	return 0
+}
+
+func (x *SysInfo) GetSwapTotalBytes() uint64 {
+	if x != nil && x.SwapTotalBytes != nil {
+		return *x.SwapTotalBytes
+	}
+	return 0
+}
+
+func (x *SysInfo) GetSwapUsedBytes() uint64 {
+	if x != nil && x.SwapUsedBytes != nil {
+		return *x.SwapUsedBytes
+	}
+	return 0
+}
+
+func (x *SysInfo) GetTemperatures() []*Temperature {
+	if x != nil {
+		return x.Temperatures
+	}
+	return nil
+}
+
+type Temperature struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Label         string                 `protobuf:"bytes,1,opt,name=label,proto3" json:"label,omitempty"`
+	Celsius       float64                `protobuf:"fixed64,2,opt,name=celsius,proto3" json:"celsius,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *Temperature) Reset() {
+	*x = Temperature{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[24]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *Temperature) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*Temperature) ProtoMessage() {}
+
+func (x *Temperature) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[24]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use Temperature.ProtoReflect.Descriptor instead.
+func (*Temperature) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{24}
+}
+
+func (x *Temperature) GetLabel() string {
+	if x != nil {
+		return x.Label
+	}
+	return ""
+}
+
+func (x *Temperature) GetCelsius() float64 {
+	if x != nil {
+		return x.Celsius
+	}
+	return 0
+}
+
 type GetConfigRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1507,7 +1600,7 @@ type GetConfigRequest struct {
 
 func (x *GetConfigRequest) Reset() {
 	*x = GetConfigRequest{}
-	mi := &file_monitor_v1_monitor_proto_msgTypes[24]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1519,7 +1612,7 @@ func (x *GetConfigRequest) String() string {
 func (*GetConfigRequest) ProtoMessage() {}
 
 func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monitor_v1_monitor_proto_msgTypes[24]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1532,7 +1625,7 @@ func (x *GetConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConfigRequest.ProtoReflect.Descriptor instead.
 func (*GetConfigRequest) Descriptor() ([]byte, []int) {
-	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{24}
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetConfigRequest) GetId() string {
@@ -1551,7 +1644,7 @@ type GetConfigResponse struct {
 
 func (x *GetConfigResponse) Reset() {
 	*x = GetConfigResponse{}
-	mi := &file_monitor_v1_monitor_proto_msgTypes[25]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1563,7 +1656,7 @@ func (x *GetConfigResponse) String() string {
 func (*GetConfigResponse) ProtoMessage() {}
 
 func (x *GetConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monitor_v1_monitor_proto_msgTypes[25]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1576,7 +1669,7 @@ func (x *GetConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetConfigResponse.ProtoReflect.Descriptor instead.
 func (*GetConfigResponse) Descriptor() ([]byte, []int) {
-	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{25}
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *GetConfigResponse) GetConfig() *NodeConfig {
@@ -1596,7 +1689,7 @@ type PushConfigRequest struct {
 
 func (x *PushConfigRequest) Reset() {
 	*x = PushConfigRequest{}
-	mi := &file_monitor_v1_monitor_proto_msgTypes[26]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1608,7 +1701,7 @@ func (x *PushConfigRequest) String() string {
 func (*PushConfigRequest) ProtoMessage() {}
 
 func (x *PushConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monitor_v1_monitor_proto_msgTypes[26]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1621,7 +1714,7 @@ func (x *PushConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushConfigRequest.ProtoReflect.Descriptor instead.
 func (*PushConfigRequest) Descriptor() ([]byte, []int) {
-	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{26}
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *PushConfigRequest) GetId() string {
@@ -1648,7 +1741,7 @@ type PushConfigResponse struct {
 
 func (x *PushConfigResponse) Reset() {
 	*x = PushConfigResponse{}
-	mi := &file_monitor_v1_monitor_proto_msgTypes[27]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1660,7 +1753,7 @@ func (x *PushConfigResponse) String() string {
 func (*PushConfigResponse) ProtoMessage() {}
 
 func (x *PushConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monitor_v1_monitor_proto_msgTypes[27]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1673,7 +1766,7 @@ func (x *PushConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PushConfigResponse.ProtoReflect.Descriptor instead.
 func (*PushConfigResponse) Descriptor() ([]byte, []int) {
-	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{27}
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *PushConfigResponse) GetConfig() *NodeConfig {
@@ -1699,7 +1792,7 @@ type GetSysInfoRequest struct {
 
 func (x *GetSysInfoRequest) Reset() {
 	*x = GetSysInfoRequest{}
-	mi := &file_monitor_v1_monitor_proto_msgTypes[28]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1711,7 +1804,7 @@ func (x *GetSysInfoRequest) String() string {
 func (*GetSysInfoRequest) ProtoMessage() {}
 
 func (x *GetSysInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_monitor_v1_monitor_proto_msgTypes[28]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1724,7 +1817,7 @@ func (x *GetSysInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSysInfoRequest.ProtoReflect.Descriptor instead.
 func (*GetSysInfoRequest) Descriptor() ([]byte, []int) {
-	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{28}
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *GetSysInfoRequest) GetId() string {
@@ -1744,7 +1837,7 @@ type GetSysInfoResponse struct {
 
 func (x *GetSysInfoResponse) Reset() {
 	*x = GetSysInfoResponse{}
-	mi := &file_monitor_v1_monitor_proto_msgTypes[29]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1756,7 +1849,7 @@ func (x *GetSysInfoResponse) String() string {
 func (*GetSysInfoResponse) ProtoMessage() {}
 
 func (x *GetSysInfoResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_monitor_v1_monitor_proto_msgTypes[29]
+	mi := &file_monitor_v1_monitor_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1769,7 +1862,7 @@ func (x *GetSysInfoResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSysInfoResponse.ProtoReflect.Descriptor instead.
 func (*GetSysInfoResponse) Descriptor() ([]byte, []int) {
-	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{29}
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *GetSysInfoResponse) GetSysinfo() *SysInfo {
@@ -1876,15 +1969,33 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"PortsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"\x9e\x01\n" +
-	"\aSysInfo\x12\x19\n" +
-	"\buptime_s\x18\x01 \x01(\x03R\auptimeS\x12\x14\n" +
-	"\x05load1\x18\x02 \x01(\x01R\x05load1\x12\x14\n" +
-	"\x05load5\x18\x03 \x01(\x01R\x05load5\x12\x16\n" +
-	"\x06load15\x18\x04 \x01(\x01R\x06load15\x12 \n" +
-	"\fmem_used_pct\x18\x05 \x01(\x01R\n" +
-	"memUsedPct\x12\x12\n" +
-	"\x04user\x18\x06 \x01(\tR\x04user\"\"\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"\xc9\x04\n" +
+	"\aSysInfo\x12\x1e\n" +
+	"\buptime_s\x18\x01 \x01(\x03H\x00R\auptimeS\x88\x01\x01\x12\x19\n" +
+	"\x05load1\x18\x02 \x01(\x01H\x01R\x05load1\x88\x01\x01\x12\x19\n" +
+	"\x05load5\x18\x03 \x01(\x01H\x02R\x05load5\x88\x01\x01\x12\x1b\n" +
+	"\x06load15\x18\x04 \x01(\x01H\x03R\x06load15\x88\x01\x01\x12\x12\n" +
+	"\x04user\x18\x06 \x01(\tR\x04user\x12%\n" +
+	"\fcpu_used_pct\x18\a \x01(\x01H\x04R\n" +
+	"cpuUsedPct\x88\x01\x01\x12+\n" +
+	"\x0fmem_total_bytes\x18\b \x01(\x04H\x05R\rmemTotalBytes\x88\x01\x01\x12)\n" +
+	"\x0emem_used_bytes\x18\t \x01(\x04H\x06R\fmemUsedBytes\x88\x01\x01\x12-\n" +
+	"\x10swap_total_bytes\x18\n" +
+	" \x01(\x04H\aR\x0eswapTotalBytes\x88\x01\x01\x12+\n" +
+	"\x0fswap_used_bytes\x18\v \x01(\x04H\bR\rswapUsedBytes\x88\x01\x01\x12;\n" +
+	"\ftemperatures\x18\f \x03(\v2\x17.monitor.v1.TemperatureR\ftemperaturesB\v\n" +
+	"\t_uptime_sB\b\n" +
+	"\x06_load1B\b\n" +
+	"\x06_load5B\t\n" +
+	"\a_load15B\x0f\n" +
+	"\r_cpu_used_pctB\x12\n" +
+	"\x10_mem_total_bytesB\x11\n" +
+	"\x0f_mem_used_bytesB\x13\n" +
+	"\x11_swap_total_bytesB\x12\n" +
+	"\x10_swap_used_bytesJ\x04\b\x05\x10\x06R\fmem_used_pct\"=\n" +
+	"\vTemperature\x12\x14\n" +
+	"\x05label\x18\x01 \x01(\tR\x05label\x12\x18\n" +
+	"\acelsius\x18\x02 \x01(\x01R\acelsius\"\"\n" +
 	"\x10GetConfigRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"C\n" +
 	"\x11GetConfigResponse\x12.\n" +
@@ -1947,7 +2058,7 @@ func file_monitor_v1_monitor_proto_rawDescGZIP() []byte {
 }
 
 var file_monitor_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_monitor_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_monitor_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_monitor_v1_monitor_proto_goTypes = []any{
 	(Reachability)(0),              // 0: monitor.v1.Reachability
 	(ChangeKind)(0),                // 1: monitor.v1.ChangeKind
@@ -1975,18 +2086,19 @@ var file_monitor_v1_monitor_proto_goTypes = []any{
 	(*RosterChange)(nil),           // 23: monitor.v1.RosterChange
 	(*NodeConfig)(nil),             // 24: monitor.v1.NodeConfig
 	(*SysInfo)(nil),                // 25: monitor.v1.SysInfo
-	(*GetConfigRequest)(nil),       // 26: monitor.v1.GetConfigRequest
-	(*GetConfigResponse)(nil),      // 27: monitor.v1.GetConfigResponse
-	(*PushConfigRequest)(nil),      // 28: monitor.v1.PushConfigRequest
-	(*PushConfigResponse)(nil),     // 29: monitor.v1.PushConfigResponse
-	(*GetSysInfoRequest)(nil),      // 30: monitor.v1.GetSysInfoRequest
-	(*GetSysInfoResponse)(nil),     // 31: monitor.v1.GetSysInfoResponse
-	nil,                            // 32: monitor.v1.NodeConfig.PortsEntry
-	nil,                            // 33: monitor.v1.GetSysInfoResponse.HostEntry
-	(*v1.ProvisioningRecord)(nil),  // 34: factory.v1.ProvisioningRecord
+	(*Temperature)(nil),            // 26: monitor.v1.Temperature
+	(*GetConfigRequest)(nil),       // 27: monitor.v1.GetConfigRequest
+	(*GetConfigResponse)(nil),      // 28: monitor.v1.GetConfigResponse
+	(*PushConfigRequest)(nil),      // 29: monitor.v1.PushConfigRequest
+	(*PushConfigResponse)(nil),     // 30: monitor.v1.PushConfigResponse
+	(*GetSysInfoRequest)(nil),      // 31: monitor.v1.GetSysInfoRequest
+	(*GetSysInfoResponse)(nil),     // 32: monitor.v1.GetSysInfoResponse
+	nil,                            // 33: monitor.v1.NodeConfig.PortsEntry
+	nil,                            // 34: monitor.v1.GetSysInfoResponse.HostEntry
+	(*v1.ProvisioningRecord)(nil),  // 35: factory.v1.ProvisioningRecord
 }
 var file_monitor_v1_monitor_proto_depIdxs = []int32{
-	34, // 0: monitor.v1.Node.record:type_name -> factory.v1.ProvisioningRecord
+	35, // 0: monitor.v1.Node.record:type_name -> factory.v1.ProvisioningRecord
 	0,  // 1: monitor.v1.Node.reachability:type_name -> monitor.v1.Reachability
 	24, // 2: monitor.v1.Node.config:type_name -> monitor.v1.NodeConfig
 	24, // 3: monitor.v1.Node.desired:type_name -> monitor.v1.NodeConfig
@@ -2004,39 +2116,40 @@ var file_monitor_v1_monitor_proto_depIdxs = []int32{
 	2,  // 15: monitor.v1.RosterSnapshot.nodes:type_name -> monitor.v1.Node
 	1,  // 16: monitor.v1.RosterChange.kind:type_name -> monitor.v1.ChangeKind
 	2,  // 17: monitor.v1.RosterChange.node:type_name -> monitor.v1.Node
-	32, // 18: monitor.v1.NodeConfig.ports:type_name -> monitor.v1.NodeConfig.PortsEntry
-	24, // 19: monitor.v1.GetConfigResponse.config:type_name -> monitor.v1.NodeConfig
-	24, // 20: monitor.v1.PushConfigRequest.config:type_name -> monitor.v1.NodeConfig
-	24, // 21: monitor.v1.PushConfigResponse.config:type_name -> monitor.v1.NodeConfig
-	25, // 22: monitor.v1.GetSysInfoResponse.sysinfo:type_name -> monitor.v1.SysInfo
-	33, // 23: monitor.v1.GetSysInfoResponse.host:type_name -> monitor.v1.GetSysInfoResponse.HostEntry
-	3,  // 24: monitor.v1.MonitorService.ListNodes:input_type -> monitor.v1.ListNodesRequest
-	5,  // 25: monitor.v1.MonitorService.GetNode:input_type -> monitor.v1.GetNodeRequest
-	7,  // 26: monitor.v1.MonitorService.GetSyncStatus:input_type -> monitor.v1.GetSyncStatusRequest
-	10, // 27: monitor.v1.MonitorService.ListEvents:input_type -> monitor.v1.ListEventsRequest
-	13, // 28: monitor.v1.MonitorService.ListBuilds:input_type -> monitor.v1.ListBuildsRequest
-	15, // 29: monitor.v1.MonitorService.WatchTelemetry:input_type -> monitor.v1.WatchTelemetryRequest
-	19, // 30: monitor.v1.MonitorService.WatchEvents:input_type -> monitor.v1.WatchEventsRequest
-	20, // 31: monitor.v1.MonitorService.WatchRoster:input_type -> monitor.v1.WatchRosterRequest
-	26, // 32: monitor.v1.MonitorService.GetConfig:input_type -> monitor.v1.GetConfigRequest
-	28, // 33: monitor.v1.MonitorService.PushConfig:input_type -> monitor.v1.PushConfigRequest
-	30, // 34: monitor.v1.MonitorService.GetSysInfo:input_type -> monitor.v1.GetSysInfoRequest
-	4,  // 35: monitor.v1.MonitorService.ListNodes:output_type -> monitor.v1.ListNodesResponse
-	6,  // 36: monitor.v1.MonitorService.GetNode:output_type -> monitor.v1.GetNodeResponse
-	8,  // 37: monitor.v1.MonitorService.GetSyncStatus:output_type -> monitor.v1.GetSyncStatusResponse
-	11, // 38: monitor.v1.MonitorService.ListEvents:output_type -> monitor.v1.ListEventsResponse
-	14, // 39: monitor.v1.MonitorService.ListBuilds:output_type -> monitor.v1.ListBuildsResponse
-	16, // 40: monitor.v1.MonitorService.WatchTelemetry:output_type -> monitor.v1.WatchTelemetryResponse
-	9,  // 41: monitor.v1.MonitorService.WatchEvents:output_type -> monitor.v1.Event
-	21, // 42: monitor.v1.MonitorService.WatchRoster:output_type -> monitor.v1.WatchRosterResponse
-	27, // 43: monitor.v1.MonitorService.GetConfig:output_type -> monitor.v1.GetConfigResponse
-	29, // 44: monitor.v1.MonitorService.PushConfig:output_type -> monitor.v1.PushConfigResponse
-	31, // 45: monitor.v1.MonitorService.GetSysInfo:output_type -> monitor.v1.GetSysInfoResponse
-	35, // [35:46] is the sub-list for method output_type
-	24, // [24:35] is the sub-list for method input_type
-	24, // [24:24] is the sub-list for extension type_name
-	24, // [24:24] is the sub-list for extension extendee
-	0,  // [0:24] is the sub-list for field type_name
+	33, // 18: monitor.v1.NodeConfig.ports:type_name -> monitor.v1.NodeConfig.PortsEntry
+	26, // 19: monitor.v1.SysInfo.temperatures:type_name -> monitor.v1.Temperature
+	24, // 20: monitor.v1.GetConfigResponse.config:type_name -> monitor.v1.NodeConfig
+	24, // 21: monitor.v1.PushConfigRequest.config:type_name -> monitor.v1.NodeConfig
+	24, // 22: monitor.v1.PushConfigResponse.config:type_name -> monitor.v1.NodeConfig
+	25, // 23: monitor.v1.GetSysInfoResponse.sysinfo:type_name -> monitor.v1.SysInfo
+	34, // 24: monitor.v1.GetSysInfoResponse.host:type_name -> monitor.v1.GetSysInfoResponse.HostEntry
+	3,  // 25: monitor.v1.MonitorService.ListNodes:input_type -> monitor.v1.ListNodesRequest
+	5,  // 26: monitor.v1.MonitorService.GetNode:input_type -> monitor.v1.GetNodeRequest
+	7,  // 27: monitor.v1.MonitorService.GetSyncStatus:input_type -> monitor.v1.GetSyncStatusRequest
+	10, // 28: monitor.v1.MonitorService.ListEvents:input_type -> monitor.v1.ListEventsRequest
+	13, // 29: monitor.v1.MonitorService.ListBuilds:input_type -> monitor.v1.ListBuildsRequest
+	15, // 30: monitor.v1.MonitorService.WatchTelemetry:input_type -> monitor.v1.WatchTelemetryRequest
+	19, // 31: monitor.v1.MonitorService.WatchEvents:input_type -> monitor.v1.WatchEventsRequest
+	20, // 32: monitor.v1.MonitorService.WatchRoster:input_type -> monitor.v1.WatchRosterRequest
+	27, // 33: monitor.v1.MonitorService.GetConfig:input_type -> monitor.v1.GetConfigRequest
+	29, // 34: monitor.v1.MonitorService.PushConfig:input_type -> monitor.v1.PushConfigRequest
+	31, // 35: monitor.v1.MonitorService.GetSysInfo:input_type -> monitor.v1.GetSysInfoRequest
+	4,  // 36: monitor.v1.MonitorService.ListNodes:output_type -> monitor.v1.ListNodesResponse
+	6,  // 37: monitor.v1.MonitorService.GetNode:output_type -> monitor.v1.GetNodeResponse
+	8,  // 38: monitor.v1.MonitorService.GetSyncStatus:output_type -> monitor.v1.GetSyncStatusResponse
+	11, // 39: monitor.v1.MonitorService.ListEvents:output_type -> monitor.v1.ListEventsResponse
+	14, // 40: monitor.v1.MonitorService.ListBuilds:output_type -> monitor.v1.ListBuildsResponse
+	16, // 41: monitor.v1.MonitorService.WatchTelemetry:output_type -> monitor.v1.WatchTelemetryResponse
+	9,  // 42: monitor.v1.MonitorService.WatchEvents:output_type -> monitor.v1.Event
+	21, // 43: monitor.v1.MonitorService.WatchRoster:output_type -> monitor.v1.WatchRosterResponse
+	28, // 44: monitor.v1.MonitorService.GetConfig:output_type -> monitor.v1.GetConfigResponse
+	30, // 45: monitor.v1.MonitorService.PushConfig:output_type -> monitor.v1.PushConfigResponse
+	32, // 46: monitor.v1.MonitorService.GetSysInfo:output_type -> monitor.v1.GetSysInfoResponse
+	36, // [36:47] is the sub-list for method output_type
+	25, // [25:36] is the sub-list for method input_type
+	25, // [25:25] is the sub-list for extension type_name
+	25, // [25:25] is the sub-list for extension extendee
+	0,  // [0:25] is the sub-list for field type_name
 }
 
 func init() { file_monitor_v1_monitor_proto_init() }
@@ -2052,13 +2165,14 @@ func file_monitor_v1_monitor_proto_init() {
 		(*WatchRosterResponse_Snapshot)(nil),
 		(*WatchRosterResponse_Change)(nil),
 	}
+	file_monitor_v1_monitor_proto_msgTypes[23].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monitor_v1_monitor_proto_rawDesc), len(file_monitor_v1_monitor_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   32,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -54,14 +54,12 @@ struct Config {
     inventory: Vec<String>,
 }
 
-const HEALTH_SOURCES: &[&str] = &["/proc/uptime", "/proc/loadavg", "/proc/meminfo"];
-
 #[derive(Clone, Debug, Serialize)]
 struct HealthResponse {
     #[serde(flatten)]
     config: wire::NodeConfig,
     user: String,
-    host: BTreeMap<String, String>,
+    stats: host::Stats,
 }
 
 fn host_user() -> String {
@@ -282,17 +280,23 @@ async fn log_request(
     resp
 }
 
-async fn get_config(State(state): State<AppState>) -> Json<HealthResponse> {
+async fn get_config(State(state): State<AppState>) -> Result<Json<HealthResponse>, StatusCode> {
     let wire = {
         let cfg = state.config.read().await;
         config_to_wire(&cfg)
     };
-    let host = { read_sources(HEALTH_SOURCES) };
-    Json(HealthResponse {
+    Ok(Json(HealthResponse {
         config: wire,
         user: host_user(),
-        host,
-    })
+        stats: read_host(host::stats).await?,
+    }))
+}
+
+/// Runs a host read off the async workers: it opens sensor files and may block.
+async fn read_host<T: Send + 'static>(read: fn() -> T) -> Result<T, StatusCode> {
+    tokio::task::spawn_blocking(read)
+        .await
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
 async fn get_inventory(State(state): State<AppState>) -> Json<BTreeMap<String, String>> {

@@ -201,10 +201,17 @@ func sysInfoToProto(si *model.SysInfo) *monitorv1.SysInfo {
 	if si == nil {
 		return nil
 	}
-	return &monitorv1.SysInfo{
-		UptimeS: si.UptimeS, Load1: si.Load1, Load5: si.Load5, Load15: si.Load15,
-		MemUsedPct: si.MemUsedPct, User: si.User,
+	out := &monitorv1.SysInfo{
+		UptimeS: si.UptimeS, CpuUsedPct: si.CPUUsedPct,
+		Load1: si.Load1, Load5: si.Load5, Load15: si.Load15,
+		MemTotalBytes: si.MemTotalBytes, MemUsedBytes: si.MemUsedBytes,
+		SwapTotalBytes: si.SwapTotalBytes, SwapUsedBytes: si.SwapUsedBytes,
+		User: si.User,
 	}
+	for _, t := range si.Temperatures {
+		out.Temperatures = append(out.Temperatures, &monitorv1.Temperature{Label: t.Label, Celsius: t.Celsius})
+	}
+	return out
 }
 
 func recProvisioningToProto(r gen.ProvisioningRecord) *factoryv1.ProvisioningRecord {

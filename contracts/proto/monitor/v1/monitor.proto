@@ -122,13 +122,26 @@ message NodeConfig {
   reserved 3, 4;
 }
 
+// SysInfo is the host telemetry a node reports. An unset field is a value the host cannot supply.
 message SysInfo {
-  int64 uptime_s = 1;
-  double load1 = 2;
-  double load5 = 3;
-  double load15 = 4;
-  double mem_used_pct = 5;
+  optional int64 uptime_s = 1;
+  optional double load1 = 2;
+  optional double load5 = 3;
+  optional double load15 = 4;
+  reserved 5;
+  reserved "mem_used_pct";
   string user = 6;
+  optional double cpu_used_pct = 7;
+  optional uint64 mem_total_bytes = 8;
+  optional uint64 mem_used_bytes = 9;
+  optional uint64 swap_total_bytes = 10;
+  optional uint64 swap_used_bytes = 11;
+  repeated Temperature temperatures = 12;
+}
+
+message Temperature {
+  string label = 1;
+  double celsius = 2;
 }
 
 message GetConfigRequest { string id = 1; }

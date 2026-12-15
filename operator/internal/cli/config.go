@@ -137,7 +137,9 @@ func sysinfoCommand(opts *options) *cobra.Command {
 			si := resp.GetSysinfo()
 			fmt.Fprintf(w, "uptime_s:     %d\n", si.GetUptimeS())
 			fmt.Fprintf(w, "load:         %.2f %.2f %.2f\n", si.GetLoad1(), si.GetLoad5(), si.GetLoad15())
-			fmt.Fprintf(w, "mem_used_pct: %.1f\n", si.GetMemUsedPct())
+			if total := si.GetMemTotalBytes(); total > 0 {
+				fmt.Fprintf(w, "mem_used_pct: %.1f\n", 100*float64(si.GetMemUsedBytes())/float64(total))
+			}
 			return nil
 		},
 	}

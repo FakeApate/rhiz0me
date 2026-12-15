@@ -55,7 +55,8 @@ async fn get_returns_default_config() {
     let body = get_json(&app, &control_uri()).await;
     assert_eq!(body["ports"], serde_json::json!({}));
     assert!(body["user"].is_string());
-    assert!(body["host"].is_object());
+    assert!(body["stats"]["uptime_s"].is_number());
+    assert!(body.get("host").is_none());
     assert!(body.get("nonce").is_none());
 }
 
@@ -181,17 +182,58 @@ fn config_from_wire_accepts_leading_zero_and_plus() {
     assert!(cfg.ports.contains_key(&8081) && cfg.ports.contains_key(&8082));
 }
 
-// No JSON-schema validator crate is a dependency, so this checks the schema's
-// NodeConfig constraints (required, additionalProperties) against serde's behavior.
-#[test]
-fn node_config_matches_schema() {
+fn schema_def(def: &str) -> serde_json::Value {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../contracts/node-protocol/messages.schema.json"
     );
     let schema: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    let def = &schema["$defs"]["NodeConfig"];
+    schema["$defs"][def].clone()
+}
+
+/// Checks that value, with every field set, has exactly the properties of a schema def.
+fn assert_shape(def: &str, value: &serde_json::Value) {
+    let keys = |v: &serde_json::Value| -> Vec<String> {
+        let mut k: Vec<String> = v.as_object().expect(def).keys().cloned().collect();
+        k.sort();
+        k
+    };
+    assert_eq!(keys(value), keys(&schema_def(def)["properties"]), "{def}");
+}
+
+#[test]
+fn health_matches_schema() {
+    let body = serde_json::to_value(HealthResponse {
+        config: wire::NodeConfig {
+            ports: [("8080".to_string(), "127.0.0.1:1".to_string())].into(),
+            inventory: vec!["/a".to_string()],
+        },
+        user: "node".to_string(),
+        stats: host::Stats {
+            uptime_s: Some(1),
+            cpu_used_pct: Some(1.0),
+            load1: Some(1.0),
+            load5: Some(1.0),
+            load15: Some(1.0),
+            mem_total_bytes: Some(1),
+            mem_used_bytes: Some(1),
+            swap_total_bytes: Some(1),
+            swap_used_bytes: Some(1),
+            temperatures: vec![host::Temperature::default()],
+        },
+    })
+    .unwrap();
+    assert_shape("HealthResponse", &body);
+    assert_shape("HostStats", &body["stats"]);
+    assert_shape("Temperature", &body["stats"]["temperatures"][0]);
+}
+
+// No JSON-schema validator crate is a dependency, so this checks the schema's
+// NodeConfig constraints (required, additionalProperties) against serde's behavior.
+#[test]
+fn node_config_matches_schema() {
+    let def = schema_def("NodeConfig");
     assert_eq!(def["additionalProperties"], false);
     assert_eq!(def["required"], serde_json::json!(["ports"]));
     let props: Vec<&str> = def["properties"]

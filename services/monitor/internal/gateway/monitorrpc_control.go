@@ -71,9 +71,7 @@ func (m *MonitorServer) GetSysInfo(ctx context.Context, req *connect.Request[mon
 	}
 	host := map[string]string{}
 	_ = json.Unmarshal(raw, &host)
-	return connect.NewResponse(&monitorv1.GetSysInfoResponse{
-		Sysinfo: sysInfoToProto(model.ParseHostSysInfo(host)), Host: host,
-	}), nil
+	return connect.NewResponse(&monitorv1.GetSysInfoResponse{Host: host}), nil
 }
 
 func controlErr(err error) error {

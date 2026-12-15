@@ -104,16 +104,13 @@ func TestGetConfigNotFound(t *testing.T) {
 	assertCode(t, err, connect.CodeNotFound)
 }
 
-func TestGetSysInfoParsesAndCarriesHost(t *testing.T) {
+func TestGetSysInfoCarriesHost(t *testing.T) {
 	c := controlClient(t, stubController{sysinfo: func(string) (json.RawMessage, error) {
 		return json.RawMessage(`{"/proc/uptime":"1234.5 0","/etc/hostname":"node-a"}`), nil
 	}})
 	resp, err := c.GetSysInfo(context.Background(), connect.NewRequest(&monitorv1.GetSysInfoRequest{Id: "n1"}))
 	if err != nil {
 		t.Fatal(err)
-	}
-	if resp.Msg.GetSysinfo().GetUptimeS() != 1234 {
-		t.Fatalf("parsed sysinfo = %+v", resp.Msg.GetSysinfo())
 	}
 	if resp.Msg.GetHost()["/etc/hostname"] != "node-a" {
 		t.Fatalf("host = %+v", resp.Msg.GetHost())

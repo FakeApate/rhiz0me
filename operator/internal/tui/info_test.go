@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
@@ -184,8 +185,8 @@ func typeAdd(a app, path string) app {
 
 func TestSysinfoRefresh(t *testing.T) {
 	env := &infoEnv{
-		sysinfo: &monitorv1.SysInfo{UptimeS: 60, Load1: 9, User: "probe"},
-		live:    &monitorv1.SysInfo{UptimeS: 7200, Load1: 0.5, Load5: 1.25, Load15: 2, MemUsedPct: 61, User: "rhiz0me"},
+		sysinfo: &monitorv1.SysInfo{UptimeS: proto.Int64(60), Load1: proto.Float64(9), User: "probe"},
+		live:    &monitorv1.SysInfo{UptimeS: proto.Int64(7200), Load1: proto.Float64(0.5), Load5: proto.Float64(1.25), Load15: proto.Float64(2), MemTotalBytes: proto.Uint64(100), MemUsedBytes: proto.Uint64(61), User: "rhiz0me"},
 	}
 	a, _ := newInfoApp(t, env, nil, "n1")
 	a, _ = send(a, press("3"))

@@ -82,9 +82,19 @@ func TestHealthPayloadMatchesSchema(t *testing.T) {
 			Ports:     map[string]string{"8080": "127.0.0.1:3000"},
 			Inventory: []string{"/etc/hostname"},
 		},
-		User: "operator",
-		Host: map[string]string{"/proc/uptime": "1.00 2.00"},
+		User:  "operator",
+		Stats: &HostStats{},
 	})
+}
+
+func TestHostStatsMatchesSchema(t *testing.T) {
+	assertShape(t, "HostStats", "HostStats", HostStats{
+		UptimeS: ptr[int64](1), CPUUsedPct: ptr(1.0), Load1: ptr(1.0), Load5: ptr(1.0), Load15: ptr(1.0),
+		MemTotalBytes: ptr[uint64](1), MemUsedBytes: ptr[uint64](1),
+		SwapTotalBytes: ptr[uint64](1), SwapUsedBytes: ptr[uint64](1),
+		Temperatures: []Temperature{{}},
+	})
+	assertShape(t, "Temperature", "Temperature", Temperature{})
 }
 
 func TestNodeConfigMatchesSchema(t *testing.T) {
