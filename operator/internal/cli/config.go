@@ -62,19 +62,18 @@ func configShow(opts *options) *cobra.Command {
 
 func configSet(opts *options) *cobra.Command {
 	var ports []string
-	var inventory []string
 	var clear bool
 	c := &cobra.Command{
 		Use: "set <id>", Short: "Replace a node's desired config (full replace)", Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
-			if !clear && len(ports) == 0 && len(inventory) == 0 {
-				return fmt.Errorf("specify at least one --port/--inventory, or --clear to empty the config")
+			if !clear && len(ports) == 0 {
+				return fmt.Errorf("specify at least one --port, or --clear to empty the config")
 			}
-			if clear && (len(ports) > 0 || len(inventory) > 0) {
-				return fmt.Errorf("--clear empties the config; do not combine it with --port/--inventory")
+			if clear && len(ports) > 0 {
+				return fmt.Errorf("--clear empties the config; do not combine it with --port")
 			}
-			cfg := &monitorv1.NodeConfig{Ports: map[string]string{}, Inventory: inventory}
+			cfg := &monitorv1.NodeConfig{Ports: map[string]string{}}
 			for _, p := range ports {
 				k, v, ok := strings.Cut(p, "=")
 				if !ok {
@@ -106,8 +105,7 @@ func configSet(opts *options) *cobra.Command {
 		},
 	}
 	c.Flags().StringArrayVar(&ports, "port", nil, "onion vport=host:port route (repeatable)")
-	c.Flags().StringArrayVar(&inventory, "inventory", nil, "host source path for sysinfo (repeatable)")
-	c.Flags().BoolVar(&clear, "clear", false, "empty the config (clear all routes + inventory)")
+	c.Flags().BoolVar(&clear, "clear", false, "empty the config (clear all routes)")
 	return c
 }
 
@@ -129,6 +127,24 @@ func sysinfoCommand(opts *options) *cobra.Command {
 	}
 }
 
+func inventoryCommand(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use: "inventory <id>", Short: "Read a node's hardware inventory live over Tor", Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			id := args[0]
+			resp, err := opts.monitorClient().GetInventory(cmd.Context(), id)
+			if err != nil {
+				return nodeCtlErr(err, id, opts.monitorAddr)
+			}
+			w := cmd.OutOrStdout()
+			if opts.json {
+				return writeProtoJSON(w, resp)
+			}
+			return printFacts(w, console.InventoryFacts(resp.GetInventory()))
+		},
+	}
+}
+
 func printFacts(w io.Writer, facts []console.Fact) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	for _, f := range facts {
@@ -137,9 +153,9 @@ func printFacts(w io.Writer, facts []console.Fact) error {
 	return tw.Flush()
 }
 
-// printConfig renders a NodeConfig's ports + inventory, or "(none)".
+// printConfig renders a NodeConfig's ports, or "(none)".
 func printConfig(w io.Writer, label string, c *monitorv1.NodeConfig) {
-	if c == nil || (len(c.GetPorts()) == 0 && len(c.GetInventory()) == 0) {
+	if len(c.GetPorts()) == 0 {
 		fmt.Fprintf(w, "%s:       (none)\n", label)
 		return
 	}
@@ -151,9 +167,6 @@ func printConfig(w io.Writer, label string, c *monitorv1.NodeConfig) {
 	sort.Strings(keys)
 	for _, k := range keys {
 		fmt.Fprintf(w, "  port %s -> %s\n", k, c.GetPorts()[k])
-	}
-	for _, inv := range c.GetInventory() {
-		fmt.Fprintf(w, "  inventory %s\n", inv)
 	}
 }
 

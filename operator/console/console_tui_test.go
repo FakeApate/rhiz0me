@@ -129,34 +129,6 @@ func TestFocusRefreshesNode(t *testing.T) {
 	}
 }
 
-func TestRefreshHostSourcesKeepsOldOnError(t *testing.T) {
-	var calls atomic.Int32
-	addr := monitortest.Start(t, &monitortest.Fake{
-		SysInfoFn: func(*monitorv1.GetSysInfoRequest) (*monitorv1.GetSysInfoResponse, error) {
-			if calls.Add(1) == 1 {
-				return &monitorv1.GetSysInfoResponse{Host: map[string]string{"/etc/os-release": "x"}}, nil
-			}
-			return nil, connect.NewError(connect.CodeUnavailable, nil)
-		},
-	})
-	core := New(client.NewMonitor(addr, mtlstest.ID))
-	ctx := context.Background()
-	if _, ok := core.HostSourcesFor("n1"); ok {
-		t.Fatal("cache present before any fetch")
-	}
-	if err := core.RefreshHostSources(ctx, "n1"); err != nil {
-		t.Fatal(err)
-	}
-	first, _ := core.HostSourcesFor("n1")
-	if err := core.RefreshHostSources(ctx, "n1"); err == nil {
-		t.Fatal("want error")
-	}
-	v, ok := core.HostSourcesFor("n1")
-	if !ok || v.Files["/etc/os-release"] != "x" || !v.FetchedAt.Equal(first.FetchedAt) || v.Err == "" {
-		t.Fatalf("view = %+v", v)
-	}
-}
-
 func TestEventsSeedAgainAfterFirstWatchFrame(t *testing.T) {
 	var calls atomic.Int32
 	addr := monitortest.Start(t, &monitortest.Fake{

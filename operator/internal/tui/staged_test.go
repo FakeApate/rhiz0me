@@ -2,7 +2,6 @@ package tui
 
 import (
 	"maps"
-	"slices"
 	"testing"
 
 	"github.com/fakeapate/rhiz0me/operator/console"
@@ -105,65 +104,22 @@ func TestStagedPushedPorts(t *testing.T) {
 	}
 }
 
-func TestStagedInventory(t *testing.T) {
-	n := console.NodeView{Config: console.ConfigView{Inventory: []string{"/a", "/b"}}}
-	s := newStaged(n)
-	if err := s.addInventory("/a"); err == nil {
-		t.Fatal("duplicate accepted")
-	}
-	if err := s.addInventory(" "); err == nil {
-		t.Fatal("blank accepted")
-	}
-	if err := s.addInventory("/c"); err != nil {
-		t.Fatal(err)
-	}
-	s.removeInventory("/a")
-	if got := s.result().Inventory; !slices.Equal(got, []string{"/b", "/c"}) {
-		t.Fatalf("result %v", got)
-	}
-	rows := s.inventoryRows(n)
-	if port(t, rows, "/c").State != stateStagedAdd || port(t, rows, "/a").State != stateStagedRemove || port(t, rows, "/b").State != stateApplied {
-		t.Fatalf("rows %v", rows)
-	}
-	if s.count() != 2 {
-		t.Fatalf("count %d", s.count())
-	}
-	s.undoInventory("/a")
-	s.undoInventory("/c")
-	if s.count() != 0 {
-		t.Fatal("undo")
-	}
-
-	p := console.NodeView{
-		Pending: true,
-		Config:  console.ConfigView{Inventory: []string{"/old", "/keep"}},
-		Desired: console.ConfigView{Inventory: []string{"/keep", "/new"}},
-	}
-	rows = newStaged(p).inventoryRows(p)
-	if port(t, rows, "/old").State != statePushed || port(t, rows, "/new").State != statePushed || port(t, rows, "/keep").State != stateApplied {
-		t.Fatalf("pushed rows %v", rows)
-	}
-}
-
 func TestResultKeepsDesiredOnlyKeys(t *testing.T) {
 	n := console.NodeView{
 		Pending: true,
-		Config:  console.ConfigView{Ports: map[string]string{"22": "h:22"}, Inventory: []string{"/old"}},
-		Desired: console.ConfigView{Ports: map[string]string{"22": "h:22", "80": "h:80"}, Inventory: []string{"/old", "/desired"}},
+		Config:  console.ConfigView{Ports: map[string]string{"22": "h:22"}},
+		Desired: console.ConfigView{Ports: map[string]string{"22": "h:22", "80": "h:80"}},
 	}
 	s := newStaged(n)
 	got := s.result()
-	if !maps.Equal(got.Ports, n.Desired.Ports) || !slices.Equal(got.Inventory, n.Desired.Inventory) {
+	if !maps.Equal(got.Ports, n.Desired.Ports) {
 		t.Fatalf("unedited result %v differs from desired %v", got, n.Desired)
 	}
 	if err := s.setPort("8080", "h:1", 81); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.addInventory("/new"); err != nil {
-		t.Fatal(err)
-	}
 	got = s.result()
-	if got.Ports["80"] != "h:80" || !slices.Contains(got.Inventory, "/desired") {
+	if got.Ports["80"] != "h:80" {
 		t.Fatalf("desired-only keys lost after an unrelated edit: %v", got)
 	}
 }

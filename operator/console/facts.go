@@ -2,6 +2,8 @@ package console
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 )
@@ -40,6 +42,68 @@ func SysInfoFacts(si *monitorv1.SysInfo) []Fact {
 		facts = append(facts, Fact{"temperature", NotAvailable})
 	}
 	return facts
+}
+
+// InventoryFacts lists a node's hardware and system, with a row for each missing value.
+func InventoryFacts(inv *monitorv1.HostInventory) []Fact {
+	o, board, product := inv.GetOs(), inv.GetMainboard(), inv.GetProduct()
+	mem := NotAvailable
+	if inv.MemTotalBytes != nil {
+		mem = formatBytes(inv.GetMemTotalBytes())
+	}
+	facts := []Fact{
+		{"os", joinKnown(" ", o.GetName(), o.GetVersion())},
+		{"kernel", orNotAvailable(o.GetKernel())},
+		{"arch", orNotAvailable(o.GetArch())},
+		{"cpu", formatCPU(inv.GetCpu())},
+		{"memory", mem},
+		{"mainboard", joinKnown(" ", board.GetVendor(), board.GetName(), board.GetVersion())},
+		{"mainboard serial", orNotAvailable(board.GetSerial())},
+		{"product", joinKnown(" ", product.GetVendor(), product.GetName(), product.GetVersion())},
+		{"product serial", orNotAvailable(product.GetSerial())},
+	}
+	for _, d := range inv.GetDisks() {
+		removable := ""
+		if d.GetRemovable() {
+			removable = "removable"
+		}
+		facts = append(facts, Fact{"disk " + d.GetDevice(), joinKnown(", ",
+			formatBytes(d.GetAvailableBytes())+" free of "+formatBytes(d.GetTotalBytes()),
+			d.GetFileSystem(), d.GetKind(), removable, "on "+d.GetMountPoint())})
+	}
+	if len(inv.GetDisks()) == 0 {
+		facts = append(facts, Fact{"disks", NotAvailable})
+	}
+	for _, n := range inv.GetInterfaces() {
+		facts = append(facts, Fact{"net " + n.GetName(), orNotAvailable(n.GetMac())})
+	}
+	if len(inv.GetInterfaces()) == 0 {
+		facts = append(facts, Fact{"interfaces", NotAvailable})
+	}
+	return facts
+}
+
+func formatCPU(c *monitorv1.HostCpu) string {
+	cores, threads := "", ""
+	if c.GetCores() > 0 {
+		cores = fmt.Sprintf("%d cores", c.GetCores())
+	}
+	if c.GetThreads() > 0 {
+		threads = fmt.Sprintf("%d threads", c.GetThreads())
+	}
+	counts := joinKnown(", ", cores, threads)
+	switch {
+	case c.GetModel() == "":
+		return counts
+	case counts == NotAvailable:
+		return c.GetModel()
+	}
+	return c.GetModel() + " (" + counts + ")"
+}
+
+// joinKnown joins the parts that are not empty.
+func joinKnown(sep string, parts ...string) string {
+	return orNotAvailable(strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), sep))
 }
 
 func orNotAvailable(s string) string {

@@ -56,3 +56,42 @@ func TestFormatBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestInventoryFacts(t *testing.T) {
+	got := InventoryFacts(&monitorv1.HostInventory{
+		Os:            &monitorv1.HostOs{Name: "Fedora Linux", Version: "44", Kernel: "7.3.8", Arch: "x86_64"},
+		Cpu:           &monitorv1.HostCpu{Model: "Ryzen 7", Cores: proto.Uint64(8), Threads: proto.Uint64(16)},
+		MemTotalBytes: proto.Uint64(32 << 30),
+		Mainboard:     &monitorv1.HostBoard{Vendor: "ASUS", Name: "X570"},
+		Disks: []*monitorv1.HostDisk{
+			{Device: "/dev/sda2", MountPoint: "/var", FileSystem: "btrfs", Kind: "ssd", TotalBytes: 100 << 30, AvailableBytes: 40 << 30},
+			{Device: "/dev/sdb1", MountPoint: "/mnt", FileSystem: "ext4", Removable: true, TotalBytes: 2 << 30, AvailableBytes: 1 << 30},
+		},
+		Interfaces: []*monitorv1.HostInterface{{Name: "eth0", Mac: "02:00:00:00:00:01"}},
+	})
+	want := []Fact{
+		{"os", "Fedora Linux 44"}, {"kernel", "7.3.8"}, {"arch", "x86_64"},
+		{"cpu", "Ryzen 7 (8 cores, 16 threads)"}, {"memory", "32.0 GiB"},
+		{"mainboard", "ASUS X570"}, {"mainboard serial", NotAvailable},
+		{"product", NotAvailable}, {"product serial", NotAvailable},
+		{"disk /dev/sda2", "40.0 GiB free of 100.0 GiB, btrfs, ssd, on /var"},
+		{"disk /dev/sdb1", "1.0 GiB free of 2.0 GiB, ext4, removable, on /mnt"},
+		{"net eth0", "02:00:00:00:00:01"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+}
+
+func TestInventoryFactsOfASilentHost(t *testing.T) {
+	for _, f := range InventoryFacts(&monitorv1.HostInventory{}) {
+		if f.Value != NotAvailable {
+			t.Errorf("%s = %q, want %q", f.Label, f.Value, NotAvailable)
+		}
+	}
+	got := InventoryFacts(&monitorv1.HostInventory{Cpu: &monitorv1.HostCpu{Threads: proto.Uint64(4)}})
+	if !slices.Contains(got, Fact{"cpu", "4 threads"}) ||
+		!slices.Contains(got, Fact{"disks", NotAvailable}) || !slices.Contains(got, Fact{"interfaces", NotAvailable}) {
+		t.Errorf("facts = %q", got)
+	}
+}

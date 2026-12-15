@@ -4,7 +4,6 @@ import (
 	"maps"
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/fakeapate/rhiz0me/operator/console"
 )
@@ -19,7 +18,7 @@ const (
 	statePushed       rowState = "pushed"
 )
 
-// configRow is one displayed port or inventory entry. Inventory rows leave Value empty.
+// configRow is one displayed port.
 type configRow struct {
 	Key, Value string
 	State      rowState
@@ -35,15 +34,14 @@ type edit struct {
 type staged struct {
 	base  console.ConfigView
 	ports map[string]edit
-	inv   map[string]edit
 }
 
 func newStaged(n console.NodeView) *staged {
 	base := n.Config
-	if n.Pending || len(n.Desired.Ports) > 0 || len(n.Desired.Inventory) > 0 {
+	if n.Pending || len(n.Desired.Ports) > 0 {
 		base = n.Desired
 	}
-	return &staged{base: base, ports: map[string]edit{}, inv: map[string]edit{}}
+	return &staged{base: base, ports: map[string]edit{}}
 }
 
 func (s *staged) setPort(key, target string, mgmt int) error {
@@ -70,35 +68,9 @@ func (s *staged) removePort(key string) {
 	}
 }
 
-func (s *staged) addInventory(path string) error {
-	if err := validInventoryPath(path, s.currentInventory()); err != nil {
-		return err
-	}
-	p := strings.TrimSpace(path)
-	if slices.Contains(s.base.Inventory, p) {
-		delete(s.inv, p) // re-adding a staged removal
-		return nil
-	}
-	s.inv[p] = edit{}
-	return nil
-}
-
-func (s *staged) removeInventory(path string) {
-	if slices.Contains(s.base.Inventory, path) {
-		s.inv[path] = edit{del: true}
-	} else {
-		delete(s.inv, path)
-	}
-}
-
-func (s *staged) undoPort(key string)    { delete(s.ports, key) }
-func (s *staged) undoInventory(p string) { delete(s.inv, p) }
-func (s *staged) undoAll()               { clear(s.ports); clear(s.inv) }
-func (s *staged) count() int             { return len(s.ports) + len(s.inv) }
-
-func (s *staged) currentInventory() []string {
-	return s.result().Inventory
-}
+func (s *staged) undoPort(key string) { delete(s.ports, key) }
+func (s *staged) undoAll()            { clear(s.ports) }
+func (s *staged) count() int          { return len(s.ports) }
 
 // result is the base with every staged edit applied.
 func (s *staged) result() console.ConfigView {
@@ -113,18 +85,7 @@ func (s *staged) result() console.ConfigView {
 			ports[k] = e.val
 		}
 	}
-	var inv []string
-	for _, p := range s.base.Inventory {
-		if e, ok := s.inv[p]; !ok || !e.del {
-			inv = append(inv, p)
-		}
-	}
-	for _, p := range slices.Sorted(maps.Keys(s.inv)) {
-		if !s.inv[p].del && !slices.Contains(s.base.Inventory, p) {
-			inv = append(inv, p)
-		}
-	}
-	return console.ConfigView{Ports: ports, Inventory: inv}
+	return console.ConfigView{Ports: ports}
 }
 
 func (s *staged) portRows(n console.NodeView) []configRow {
@@ -163,36 +124,5 @@ func (s *staged) portRows(n console.NodeView) []configRow {
 		y, _ := strconv.Atoi(b.Key)
 		return x - y
 	})
-	return rows
-}
-
-func (s *staged) inventoryRows(n console.NodeView) []configRow {
-	keys := map[string]bool{}
-	for _, l := range [][]string{s.base.Inventory, n.Config.Inventory} {
-		for _, p := range l {
-			keys[p] = true
-		}
-	}
-	for p := range s.inv {
-		keys[p] = true
-	}
-	var rows []configRow
-	for p := range keys {
-		inBase := slices.Contains(s.base.Inventory, p)
-		inCfg := slices.Contains(n.Config.Inventory, p)
-		r := configRow{Key: p}
-		switch e, ok := s.inv[p]; {
-		case ok && e.del:
-			r.State = stateStagedRemove
-		case ok:
-			r.State = stateStagedAdd
-		case !inBase && !n.Pending:
-			continue
-		case !inBase, n.Pending && !inCfg:
-			r.State = statePushed
-		}
-		rows = append(rows, r)
-	}
-	slices.SortFunc(rows, func(a, b configRow) int { return strings.Compare(a.Key, b.Key) })
 	return rows
 }

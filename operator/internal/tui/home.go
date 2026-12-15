@@ -371,21 +371,21 @@ type detailModel struct {
 	node    *console.NodeView
 	events  []console.EventView
 	table   table.Model
-	rows    []configRow // the Ports or Inventory rows behind the table
+	rows    []configRow // the Ports rows behind the table
 	stage   *staged     // unsent edits to node, nil when none
 	pushing bool        // a push is in flight; edits are refused
 	width   int
 	height  int
 
 	evRows     []console.EventView // the Events rows behind the table, newest first
-	hostFn     func(id string) (console.HostSourcesView, bool)
-	host       console.HostSourcesView // cached inventory contents of node
-	hostOK     bool                    // a fetch was attempted
-	refreshing bool                    // a host fetch for node is in flight
+	invFn      func(id string) (console.InventoryView, bool)
+	inv        console.InventoryView // cached hardware inventory of node
+	invOK      bool                  // a fetch was attempted
+	refreshing bool                  // a host fetch for node is in flight
 	spin       spinner.Model
-	pane       viewport.Model // bottom pane: a file's contents or an event's data
+	pane       viewport.Model // bottom pane: an event's data
 	paneOpen   bool
-	paneKey    string // the path or event id shown in the pane
+	paneKey    string // the event id shown in the pane
 }
 
 func newDetail() detailModel {
@@ -435,16 +435,16 @@ func (d *detailModel) refresh() {
 	var rows []table.Row
 	d.rows = nil
 	h := d.height - 2 // header and tab bar
-	if d.tab <= tabInventory {
+	if d.tab == tabPorts {
 		h-- // key hint
 		if n.ConfigError != "" {
 			h--
 		}
 	}
 	d.pane.SetWidth(max(d.width, 1))
-	d.hostOK = false
-	if d.hostFn != nil {
-		d.host, d.hostOK = d.hostFn(n.ID)
+	d.invOK = false
+	if d.invFn != nil {
+		d.inv, d.invOK = d.invFn(n.ID)
 	}
 	d.evRows = nil
 	st := d.stage
@@ -459,11 +459,8 @@ func (d *detailModel) refresh() {
 			rows = append(rows, table.Row{r.Key, r.Value, string(r.State)})
 		}
 	case tabInventory:
-		cols = fitColumns(d.width, []table.Column{{Title: "PATH"}, {Title: "STATE", Width: 14}})
-		d.rows = st.inventoryRows(n)
-		for _, r := range d.rows {
-			rows = append(rows, table.Row{r.Key, string(r.State)})
-		}
+		h-- // status line
+		cols, rows = factRows(d.width, d.inv.Facts)
 	case tabSysinfo:
 		h-- // fetch hint
 		cols, rows = factRows(d.width, n.SysInfo.Facts)
@@ -544,7 +541,7 @@ func (d detailModel) view(focused bool) string {
 		head += "  pushing"
 	}
 	body := d.body(n)
-	if d.tab <= tabInventory && n.ConfigError != "" {
+	if d.tab == tabPorts && n.ConfigError != "" {
 		body = errStyle.Render(n.ConfigError) + "\n" + body
 	}
 	return head + "\n" + bar + "\n" + body
@@ -572,7 +569,7 @@ func (d detailModel) stagedCount() int {
 	return d.stage.count()
 }
 
-// selectedRow is the Ports or Inventory row under the table cursor.
+// selectedRow is the Ports row under the table cursor.
 func (d detailModel) selectedRow() (configRow, bool) {
 	c := d.table.Cursor()
 	if c < 0 || c >= len(d.rows) {
@@ -583,6 +580,11 @@ func (d detailModel) selectedRow() (configRow, bool) {
 
 func (d detailModel) body(n console.NodeView) string {
 	switch d.tab {
+	case tabInventory:
+		if len(d.inv.Facts) == 0 {
+			return d.inventoryStatus(time.Now())
+		}
+		return d.table.View() + "\n" + d.inventoryStatus(time.Now())
 	case tabSysinfo:
 		if !n.SysInfo.Present {
 			return faintStyle.Render("no stats reported yet") + "\n" + d.fetchHint()
@@ -597,18 +599,11 @@ func (d detailModel) body(n console.NodeView) string {
 			n.Reachability, rtt, age(n.LastChecked, time.Now()))
 	}
 	t := d.table.View()
-	if d.tab <= tabInventory {
-		hint := "a add  e edit  x remove  u undo  U undo all  p push"
-		if d.tab == tabInventory {
-			hint = "a add  x remove  u undo  U undo all  p push"
-			if len(d.rows) == 0 {
-				t = faintStyle.Render("no files configured: add a path, then push")
-			}
-		}
-		t += "\n" + faintStyle.Render(hint)
+	if d.tab == tabPorts {
+		t += "\n" + faintStyle.Render("a add  e edit  x remove  u undo  U undo all  p push")
 	}
 	if d.paneOpen {
-		return t + "\n" + faintStyle.Render(d.paneTitle()+" (esc closes)") + "\n" + d.pane.View()
+		return t + "\n" + faintStyle.Render("event "+d.paneKey+" (esc closes)") + "\n" + d.pane.View()
 	}
 	return t
 }

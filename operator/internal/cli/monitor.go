@@ -39,7 +39,7 @@ func monitorCommand(opts *options) *cobra.Command {
 	c := &cobra.Command{Use: "monitor", Short: "Estate views and node control (via the Monitor)"}
 	c.AddCommand(
 		monitorLs(opts), monitorInspect(opts), monitorStatus(opts), monitorWatch(opts),
-		configCommand(opts), sysinfoCommand(opts),
+		configCommand(opts), sysinfoCommand(opts), inventoryCommand(opts),
 		eventsCommand(opts), buildsCommand(opts),
 	)
 	return c

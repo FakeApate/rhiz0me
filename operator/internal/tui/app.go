@@ -48,28 +48,27 @@ type tickMsg time.Time
 type clearFlashMsg struct{ seq int }
 
 type app struct {
-	deps        Deps
-	active      int // index into tabs()
-	home        homeModel
-	events      eventsModel
-	builds      buildsModel
-	buildTabs   []*buildModel
-	buildGen    int               // the last watch generation handed to a build tab
-	fetching    map[fetchKey]bool // live fetches in flight
-	nextRefresh time.Time         // when an open file is due its next fetch
-	overlay     overlay
-	snap        console.Snapshot
-	keys        keyMap
-	width       int
-	height      int
-	flashText   string
-	flashErr    bool
-	flashSeq    int
+	deps      Deps
+	active    int // index into tabs()
+	home      homeModel
+	events    eventsModel
+	builds    buildsModel
+	buildTabs []*buildModel
+	buildGen  int               // the last watch generation handed to a build tab
+	fetching  map[fetchKey]bool // live fetches in flight
+	overlay   overlay
+	snap      console.Snapshot
+	keys      keyMap
+	width     int
+	height    int
+	flashText string
+	flashErr  bool
+	flashSeq  int
 }
 
 func newApp(d Deps) app {
 	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), builds: newBuilds(), fetching: map[fetchKey]bool{}, keys: newKeyMap()}
-	a.home.detail.hostFn = d.Core.HostSourcesFor
+	a.home.detail.invFn = d.Core.InventoryFor
 	a.home.setSnapshot(a.snap)
 	a.events.setEvents(a.snap.Events)
 	return a
@@ -114,9 +113,6 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(a.applySnapshot(), waitForUpdate(a.deps.Core))
 	case tickMsg:
 		cmd = tea.Batch(a.applySnapshot(), tick())
-		if a.fileOpen() && !time.Now().Before(a.nextRefresh) {
-			cmd = tea.Batch(cmd, a.startFetch(fetchKey{a.home.selected, tabInventory}))
-		}
 	case flashMsg:
 		cmd = a.flash(msg.text, msg.isErr)
 	case openConfirmMsg:
@@ -138,10 +134,9 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = a.startFetch(fetchKey(msg))
 	case fetchDoneMsg:
 		delete(a.fetching, msg.fetchKey)
-		a.nextRefresh = time.Now().Add(fileRefresh)
 		a.snap = a.deps.Core.Snapshot() // the fetch stored live sysinfo
 		cmd = a.applySnapshot()
-		if msg.err != nil && !a.fileOpen() { // an open file shows the error itself
+		if msg.err != nil && msg.tab != tabInventory { // the Inventory tab shows its own error
 			cmd = tea.Batch(cmd, a.flash("fetch failed: "+msg.err.Error(), true))
 		}
 	case openNodeMsg:
@@ -207,9 +202,6 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	was := a.home.detail.refreshing
 	a.home.detail.refreshing = a.fetching[fetchKey{a.home.selected, a.home.detail.tab}]
-	if a.home.detail.refreshing != was {
-		a.home.detail.fillPane()
-	}
 	if a.home.detail.refreshing && !was { // the tick chain stops while not refreshing
 		cmd = tea.Batch(cmd, a.home.detail.spin.Tick)
 	}
@@ -225,13 +217,6 @@ func (a *app) startFetch(k fetchKey) tea.Cmd {
 	return fetchCmd(a.deps.Core, k)
 }
 
-// fileOpen is whether an inventory file of a live node is on screen.
-func (a app) fileOpen() bool {
-	d := a.home.detail
-	return a.active == tabDashboard && a.home.focusID() != "" && d.tab == tabInventory && d.paneOpen &&
-		d.node != nil && d.node.Lifecycle != lifecycleRevoked
-}
-
 // autoFetch fetches the inventory once when the Inventory tab opens for a node the
 // core has not tried yet; a failed attempt counts, so it never loops.
 func (a *app) autoFetch() tea.Cmd {
@@ -239,7 +224,7 @@ func (a *app) autoFetch() tea.Cmd {
 	if a.active != tabDashboard || id == "" || a.home.detail.tab != tabInventory || a.home.node() == nil {
 		return nil
 	}
-	if _, ok := a.deps.Core.HostSourcesFor(id); ok {
+	if _, ok := a.deps.Core.InventoryFor(id); ok {
 		return nil
 	}
 	return a.startFetch(fetchKey{id, tabInventory})

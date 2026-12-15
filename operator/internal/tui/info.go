@@ -15,8 +15,7 @@ import (
 )
 
 const (
-	fetchTimeout = 60 * time.Second // GetSysInfo goes over Tor
-	fileRefresh  = 10 * time.Second // pause between fetches while a file is open
+	fetchTimeout = 60 * time.Second // the read goes over Tor
 	maxFactName  = 36
 )
 
@@ -49,12 +48,12 @@ func fetchCmd(core *console.Core, k fetchKey) tea.Cmd {
 		if k.tab == tabSysinfo {
 			return fetchDoneMsg{k, core.RefreshSysInfo(ctx, k.id)}
 		}
-		return fetchDoneMsg{k, core.RefreshHostSources(ctx, k.id)}
+		return fetchDoneMsg{k, core.RefreshInventory(ctx, k.id)}
 	}
 }
 
 // infoKey handles r (fetch live) on Sysinfo and Inventory and enter (open the bottom
-// pane) on Inventory and Events.
+// pane) on Events.
 func (d *detailModel) infoKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
 	if d.node == nil {
 		return nil, false
@@ -63,15 +62,6 @@ func (d *detailModel) infoKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
 	case s == "r" && (d.tab == tabSysinfo || d.tab == tabInventory):
 		k := fetchKey{d.node.ID, d.tab}
 		return func() tea.Msg { return fetchRequestMsg(k) }, true
-	case s == "enter" && d.tab == tabInventory:
-		if row, ok := d.selectedRow(); ok {
-			d.openPane(row.Key)
-			if _, cached := d.host.Files[row.Key]; !cached { // configured after the last fetch
-				k := fetchKey{d.node.ID, d.tab}
-				return func() tea.Msg { return fetchRequestMsg(k) }, true
-			}
-		}
-		return nil, true
 	case s == "enter" && d.tab == tabEvents:
 		if c := d.table.Cursor(); c >= 0 && c < len(d.evRows) {
 			d.openPane(strconv.FormatInt(d.evRows[c].ID, 10))
@@ -87,59 +77,35 @@ func (d *detailModel) openPane(key string) {
 	d.refresh()
 }
 
-func (d detailModel) paneTitle() string {
-	if d.tab == tabEvents {
-		return "event " + d.paneKey
-	}
-	return d.paneKey
-}
-
-// fillPane renders the open pane's text; it runs on every refresh so a finished fetch
-// updates the contents in place.
+// fillPane renders the open event's data; it runs on every refresh.
 func (d *detailModel) fillPane() {
 	if !d.paneOpen {
 		return
 	}
-	switch d.tab {
-	case tabInventory:
-		d.pane.SetContent(d.inventoryText(d.paneKey, time.Now()))
-	case tabEvents:
-		for _, e := range d.evRows {
-			if strconv.FormatInt(e.ID, 10) == d.paneKey {
-				d.pane.SetContent(prettyJSON(e.Data))
-			}
+	for _, e := range d.evRows {
+		if strconv.FormatInt(e.ID, 10) == d.paneKey {
+			d.pane.SetContent(prettyJSON(e.Data))
 		}
 	}
 }
 
-// inventoryText is the contents pane for one inventory path: the fetch time, or the
-// error with any older contents and their age.
-func (d detailModel) inventoryText(path string, now time.Time) string {
-	if !d.hostOK && d.refreshing {
-		return faintStyle.Render("fetching…")
+// inventoryStatus is the line below the hardware facts. Without facts it stands alone and
+// wraps, so a long error stays readable.
+func (d detailModel) inventoryStatus(now time.Time) string {
+	if d.refreshing {
+		return d.spin.View() + " fetching"
 	}
-	if !d.hostOK {
+	if !d.invOK {
 		return faintStyle.Render("not fetched yet, r to fetch")
 	}
-	when := age(d.host.FetchedAt.Format(time.RFC3339), now)
-	head := "fetched " + when
-	if d.host.Err != "" {
-		head = errStyle.Render("fetch failed: "+d.host.Err) + "\n"
-		if d.host.FetchedAt.IsZero() {
-			return head + faintStyle.Render("no contents yet, r to retry")
-		}
-		head += faintStyle.Render("older contents, fetched " + when)
-	} else {
-		head = faintStyle.Render(head)
+	when := age(d.inv.FetchedAt.Format(time.RFC3339), now)
+	switch {
+	case d.inv.Err == "":
+		return faintStyle.Render("fetched " + when + ", r fetch again")
+	case len(d.inv.Facts) == 0:
+		return errStyle.Width(d.width).Render("fetch failed: " + d.inv.Err + "\nr to retry")
 	}
-	body, ok := d.host.Files[path]
-	if !ok {
-		body = "no contents for " + path + ": not applied yet, or the node cannot read it"
-		if d.refreshing {
-			body = faintStyle.Render("fetching…")
-		}
-	}
-	return head + "\n" + body
+	return errStyle.Render("values from " + when + ", fetch failed: " + d.inv.Err)
 }
 
 // fetchHint is the line below the facts: the spinner while a fetch runs, else the key.

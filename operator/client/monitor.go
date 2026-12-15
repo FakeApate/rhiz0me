@@ -194,3 +194,11 @@ func (c *MonitorClient) GetSysInfo(ctx context.Context, id string) (*monitorv1.G
 	}
 	return resp.Msg, nil
 }
+
+func (c *MonitorClient) GetInventory(ctx context.Context, id string) (*monitorv1.GetInventoryResponse, error) {
+	resp, err := c.rpc.GetInventory(ctx, connect.NewRequest(&monitorv1.GetInventoryRequest{Id: id}))
+	if err != nil {
+		return nil, wrapMon(err)
+	}
+	return resp.Msg, nil
+}

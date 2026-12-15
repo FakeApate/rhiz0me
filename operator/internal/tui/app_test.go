@@ -734,7 +734,7 @@ func TestClickUnderOverlayIgnored(t *testing.T) {
 func TestMouseOnStagedEditsAsks(t *testing.T) {
 	a := mouseApp(t, 120, 30, "n1", "n2")
 	a.home.detail.stage = newStaged(*a.home.node())
-	_ = a.home.detail.stage.addInventory("/etc/x")
+	_ = a.home.detail.stage.setPort("8080", "h:1", 80)
 	a, cmd := send(a, tea.MouseClickMsg{X: 5, Y: lineOf(t, a, "n2"), Button: tea.MouseLeft})
 	a, _ = send(a, cmd())
 	if _, ok := a.overlay.(confirmDialog); !ok || a.home.selected != "n1" {

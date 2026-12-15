@@ -42,15 +42,3 @@ func TestValidTarget(t *testing.T) {
 		}
 	}
 }
-
-func TestValidInventoryPath(t *testing.T) {
-	if validInventoryPath("  ", nil) == nil {
-		t.Error("blank accepted")
-	}
-	if validInventoryPath("/a", []string{"/a"}) == nil {
-		t.Error("duplicate accepted")
-	}
-	if err := validInventoryPath("/b", []string{"/a"}); err != nil {
-		t.Error(err)
-	}
-}

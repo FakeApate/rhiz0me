@@ -159,11 +159,11 @@ func (f *configForm) View() tea.View {
 	return tea.NewView(b.String())
 }
 
-// detailKey handles the Ports and Inventory editing keys. handled is false for any
+// detailKey handles the Ports editing keys. handled is false for any
 // other key or tab.
 func (h *homeModel) detailKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
 	d := &h.detail
-	if d.node == nil || (d.tab != tabPorts && d.tab != tabInventory) {
+	if d.node == nil || d.tab != tabPorts {
 		return nil, false
 	}
 	n := *d.node
@@ -174,33 +174,24 @@ func (h *homeModel) detailKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
 		}
 	}
 	row, hasRow := d.selectedRow()
-	ports := d.tab == tabPorts
 	switch msg.String() {
 	case "a":
-		return h.openForm(n, ports, nil), true
+		return h.openForm(n, nil), true
 	case "e":
-		if !ports || !hasRow || row.State == stateStagedRemove {
+		if !hasRow || row.State == stateStagedRemove {
 			return nil, true
 		}
-		return h.openForm(n, true, &row), true
+		return h.openForm(n, &row), true
 	case "x":
 		if !hasRow {
 			return nil, true
 		}
-		if ports {
-			d.ensureStage().removePort(row.Key)
-		} else {
-			d.ensureStage().removeInventory(row.Key)
-		}
+		d.ensureStage().removePort(row.Key)
 	case "u":
 		if !hasRow || d.stage == nil {
 			return nil, true
 		}
-		if ports {
-			d.stage.undoPort(row.Key)
-		} else {
-			d.stage.undoInventory(row.Key)
-		}
+		d.stage.undoPort(row.Key)
 	case "U":
 		if d.stage == nil {
 			return nil, true
@@ -222,19 +213,14 @@ func (h *homeModel) detailKey(msg tea.KeyPressMsg) (cmd tea.Cmd, handled bool) {
 }
 
 // openForm opens the add form, or the edit form when row is set (the port is fixed).
-func (h *homeModel) openForm(n console.NodeView, ports bool, row *configRow) tea.Cmd {
+func (h *homeModel) openForm(n console.NodeView, row *configRow) tea.Cmd {
 	s := h.detail.ensureStage()
 	var f *configForm
-	switch {
-	case !ports:
-		f = newConfigForm("Add inventory path", []string{"path"}, nil, func(v []string) error {
-			return s.addInventory(v[0])
-		})
-	case row != nil:
+	if row != nil {
 		f = newConfigForm("Edit port "+row.Key, []string{"target"}, []string{row.Value}, func(v []string) error {
 			return s.setPort(row.Key, v[0], console.MgmtPortOrDefault(n.MgmtPort))
 		})
-	default:
+	} else {
 		f = newConfigForm("Add port", []string{"port", "target"}, nil, func(v []string) error {
 			return s.setPort(v[0], v[1], console.MgmtPortOrDefault(n.MgmtPort))
 		})
