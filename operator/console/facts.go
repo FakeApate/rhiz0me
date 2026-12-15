@@ -15,8 +15,11 @@ const NotAvailable = "not available"
 type Fact struct{ Label, Value string }
 
 // SysInfoFacts lists a node's host telemetry. Every value has a row, so a missing one is
-// visible.
+// visible. A nil message has no values.
 func SysInfoFacts(si *monitorv1.SysInfo) []Fact {
+	if si == nil {
+		si = &monitorv1.SysInfo{}
+	}
 	uptime, cpu, load := NotAvailable, NotAvailable, NotAvailable
 	if si.UptimeS != nil {
 		uptime = formatUptime(si.GetUptimeS())
@@ -46,6 +49,9 @@ func SysInfoFacts(si *monitorv1.SysInfo) []Fact {
 
 // InventoryFacts lists a node's hardware and system, with a row for each missing value.
 func InventoryFacts(inv *monitorv1.HostInventory) []Fact {
+	if inv == nil {
+		inv = &monitorv1.HostInventory{}
+	}
 	o, board, product := inv.GetOs(), inv.GetMainboard(), inv.GetProduct()
 	mem := NotAvailable
 	if inv.MemTotalBytes != nil {

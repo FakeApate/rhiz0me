@@ -33,6 +33,13 @@ func TestSysInfoFacts(t *testing.T) {
 				{"temperature", NotAvailable},
 			},
 		},
+		"no message": {
+			nil,
+			[]Fact{
+				{"uptime", NotAvailable}, {"cpu", NotAvailable}, {"load", NotAvailable},
+				{"memory", NotAvailable}, {"swap", NotAvailable}, {"user", NotAvailable}, {"temperature", NotAvailable},
+			},
+		},
 		"no stats": {
 			&monitorv1.SysInfo{User: "root"},
 			[]Fact{
@@ -93,5 +100,17 @@ func TestInventoryFactsOfASilentHost(t *testing.T) {
 	if !slices.Contains(got, Fact{"cpu", "4 threads"}) ||
 		!slices.Contains(got, Fact{"disks", NotAvailable}) || !slices.Contains(got, Fact{"interfaces", NotAvailable}) {
 		t.Errorf("facts = %q", got)
+	}
+}
+
+func TestInventoryFactsWithoutMessage(t *testing.T) {
+	facts := InventoryFacts(nil)
+	if len(facts) == 0 {
+		t.Fatal("no rows")
+	}
+	for _, f := range facts {
+		if f.Value != NotAvailable {
+			t.Errorf("%s = %q, want %q", f.Label, f.Value, NotAvailable)
+		}
 	}
 }
