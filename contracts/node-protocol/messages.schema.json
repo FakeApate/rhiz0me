@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/fakeapate/rhiz0me/contracts/node-protocol/messages.schema.json",
   "title": "Rhiz0me node protocol (JSON over Tor)",
-  "description": "Monitor to Node messages over Tor, JSON not gRPC, to keep the node small. Endpoints on the node's MGMT_PORT control plane at /<NODE_ID>: GET /<NODE_ID> returns HealthResponse; POST /<NODE_ID> takes and returns NodeConfig; GET /<NODE_ID>/sysinfo returns HostSources.",
+  "description": "Monitor to Node messages over Tor, JSON not gRPC, to keep the node small. Endpoints on the node's MGMT_PORT control plane at /<NODE_ID>: GET /<NODE_ID> returns HealthResponse; POST /<NODE_ID> takes and returns NodeConfig; GET /<NODE_ID>/inventory returns HostInventory; GET /<NODE_ID>/sysinfo returns HostSources.",
   "$defs": {
     "NodeConfig": {
       "title": "NodeConfig",
@@ -56,6 +56,84 @@
         "swap_total_bytes": {"type": "integer", "minimum": 0},
         "swap_used_bytes": {"type": "integer", "minimum": 0},
         "temperatures": {"type": "array", "items": {"$ref": "#/$defs/Temperature"}}
+      }
+    },
+    "HostOs": {
+      "title": "HostOs",
+      "description": "The operating system.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "kernel": {"type": "string"},
+        "arch": {"type": "string"}
+      }
+    },
+    "HostCpu": {
+      "title": "HostCpu",
+      "description": "The processor. `cores` are physical, `threads` are logical.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {"type": "string"},
+        "cores": {"type": "integer", "minimum": 1},
+        "threads": {"type": "integer", "minimum": 1}
+      }
+    },
+    "HostBoard": {
+      "title": "HostBoard",
+      "description": "The identity of a mainboard or of the whole product. Reading a serial number may need privileges the node does not have.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendor": {"type": "string"},
+        "name": {"type": "string"},
+        "version": {"type": "string"},
+        "serial": {"type": "string"}
+      }
+    },
+    "HostDisk": {
+      "title": "HostDisk",
+      "description": "One block device that holds a mounted file system. `kind` is ssd or hdd.",
+      "type": "object",
+      "required": ["device", "mount_point", "file_system", "removable", "total_bytes", "available_bytes"],
+      "additionalProperties": false,
+      "properties": {
+        "device": {"type": "string"},
+        "mount_point": {"type": "string"},
+        "file_system": {"type": "string"},
+        "kind": {"type": "string", "enum": ["ssd", "hdd"]},
+        "removable": {"type": "boolean"},
+        "total_bytes": {"type": "integer", "minimum": 0},
+        "available_bytes": {"type": "integer", "minimum": 0}
+      }
+    },
+    "HostInterface": {
+      "title": "HostInterface",
+      "description": "One hardware network interface. IP addresses are not reported.",
+      "type": "object",
+      "required": ["name", "mac"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string"},
+        "mac": {"type": "string"}
+      }
+    },
+    "HostInventory": {
+      "title": "HostInventory",
+      "description": "The GET /<NODE_ID>/inventory response: host values that rarely change. A value the host cannot supply is left out, never 0, null or empty.",
+      "type": "object",
+      "required": ["os", "cpu", "mainboard", "product"],
+      "additionalProperties": false,
+      "properties": {
+        "os": {"$ref": "#/$defs/HostOs"},
+        "cpu": {"$ref": "#/$defs/HostCpu"},
+        "mem_total_bytes": {"type": "integer", "minimum": 0},
+        "mainboard": {"$ref": "#/$defs/HostBoard"},
+        "product": {"$ref": "#/$defs/HostBoard"},
+        "disks": {"type": "array", "items": {"$ref": "#/$defs/HostDisk"}},
+        "interfaces": {"type": "array", "items": {"$ref": "#/$defs/HostInterface"}}
       }
     },
     "HealthResponse": {

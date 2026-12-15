@@ -1,6 +1,7 @@
 package model
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -48,5 +49,34 @@ func TestSysInfoWithoutStats(t *testing.T) {
 	si := HealthPayload{User: "root"}.SysInfo()
 	if si.User != "root" || si.UptimeS != nil || si.Temperatures != nil {
 		t.Fatalf("sysinfo = %+v", si)
+	}
+}
+
+func TestCleanInventory(t *testing.T) {
+	esc, long := "\x1b]0;x\x07Board", strings.Repeat("a", 999)
+	in := HostInventory{
+		OS:         HostOS{Name: esc, Version: esc, Kernel: esc, Arch: esc},
+		CPU:        HostCPU{Model: esc},
+		Mainboard:  HostBoard{Vendor: esc, Name: esc, Version: esc, Serial: long},
+		Product:    HostBoard{Vendor: esc, Name: esc, Version: esc, Serial: esc},
+		Disks:      slices.Repeat([]HostDisk{{Device: esc, MountPoint: esc, FileSystem: esc, Kind: esc, TotalBytes: 7}}, 500),
+		Interfaces: slices.Repeat([]HostInterface{{Name: esc, MAC: esc}}, 500),
+	}
+	got := in.Clean()
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `\u001b`) || strings.Contains(string(raw), `\u0007`) {
+		t.Errorf("control characters left: %.300s", raw)
+	}
+	if got.Mainboard.Name != "]0;xBoard" || len(got.Mainboard.Serial) != 256 {
+		t.Errorf("mainboard = %+v", got.Mainboard)
+	}
+	if len(got.Disks) != 128 || len(got.Interfaces) != 128 || got.Disks[0].TotalBytes != 7 {
+		t.Errorf("lists: %d disks, %d interfaces", len(got.Disks), len(got.Interfaces))
+	}
+	if in.Disks[0].Device != esc {
+		t.Error("the input was changed in place")
 	}
 }

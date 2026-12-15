@@ -1,7 +1,7 @@
 package probe
 
 // The control path: config actions issued AT a node over Tor. It is bounded to the
-// node's own control API (GET/POST /<id> and /<id>/sysinfo); it never reaches the
+// node's own control API (GET/POST /<id> and GET /<id>/inventory); it never reaches the
 // node's host.
 
 import (
@@ -100,34 +100,63 @@ func (c *Controller) PushConfig(ctx context.Context, id string, cfg model.NodeCo
 	return saved, nil
 }
 
-const sysInfoTimeout = 15 * time.Second
+const (
+	hostReadTimeout = 15 * time.Second
+	hostReadLimit   = 1 << 20
+)
 
-func (c *Controller) GetSysInfo(ctx context.Context, id string) (json.RawMessage, error) {
+// GetSysInfo reads the node's host telemetry live.
+func (c *Controller) GetSysInfo(ctx context.Context, id string) (model.SysInfo, error) {
+	var p model.HealthPayload
+	if err := c.getJSON(ctx, id, "", &p); err != nil {
+		return model.SysInfo{}, err
+	}
+	return p.SysInfo(), nil
+}
+
+// GetInventory reads the node's hardware inventory live.
+func (c *Controller) GetInventory(ctx context.Context, id string) (model.HostInventory, error) {
+	var inv model.HostInventory
+	if err := c.getJSON(ctx, id, "/inventory", &inv); err != nil {
+		var nr *model.NodeRejected
+		if errors.As(err, &nr) && nr.Status == http.StatusNotFound {
+			return model.HostInventory{}, model.ErrNoInventory
+		}
+		return model.HostInventory{}, err
+	}
+	return inv.Clean(), nil
+}
+
+// getJSON decodes the node's answer to GET /<id><suffix> into out.
+func (c *Controller) getJSON(ctx context.Context, id, suffix string, out any) error {
 	node, err := c.store.GetNode(ctx, id)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	ctx, cancel := context.WithTimeout(ctx, sysInfoTimeout)
+	ctx, cancel := context.WithTimeout(ctx, hostReadTimeout)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, controlURL(node)+"/sysinfo", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, controlURL(node)+suffix, nil)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	resp, err := c.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", model.ErrNodeUnreachable, err)
+		return fmt.Errorf("%w: %v", model.ErrNodeUnreachable, err)
 	}
 	defer resp.Body.Close()
 
-	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, hostReadLimit))
+	if err != nil {
+		return fmt.Errorf("%w: %v", model.ErrNodeUnreachable, err)
+	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, &model.NodeRejected{Status: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
+		return &model.NodeRejected{Status: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
 	}
-	if !json.Valid(raw) {
-		return nil, fmt.Errorf("node returned invalid JSON sysinfo")
+	if err := json.Unmarshal(raw, out); err != nil {
+		return fmt.Errorf("decode node response: %w", err)
 	}
-	return json.RawMessage(raw), nil
+	return nil
 }
 
 func (c *Controller) GetConfig(ctx context.Context, id string) (model.NodeConfig, error) {

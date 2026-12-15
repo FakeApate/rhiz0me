@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -48,9 +49,34 @@ func (p HealthPayload) SysInfo() SysInfo {
 			*load = nil
 		}
 	}
-	si.Temperatures = nil
-	for _, t := range p.Stats.Temperatures[:min(len(p.Stats.Temperatures), maxListItems)] {
-		si.Temperatures = append(si.Temperatures, Temperature{Label: cleanText(t.Label), Celsius: t.Celsius})
-	}
+	si.Temperatures = cleanList(si.Temperatures, func(t *Temperature) { cleanAll(&t.Label) })
 	return si
+}
+
+// Clean returns the inventory with its text cleaned and its lists bounded.
+func (i HostInventory) Clean() HostInventory {
+	cleanAll(&i.OS.Name, &i.OS.Version, &i.OS.Kernel, &i.OS.Arch, &i.CPU.Model)
+	for _, b := range []*HostBoard{&i.Mainboard, &i.Product} {
+		cleanAll(&b.Vendor, &b.Name, &b.Version, &b.Serial)
+	}
+	i.Disks = cleanList(i.Disks, func(d *HostDisk) {
+		cleanAll(&d.Device, &d.MountPoint, &d.FileSystem, &d.Kind)
+	})
+	i.Interfaces = cleanList(i.Interfaces, func(n *HostInterface) { cleanAll(&n.Name, &n.MAC) })
+	return i
+}
+
+func cleanAll(fields ...*string) {
+	for _, f := range fields {
+		*f = cleanText(*f)
+	}
+}
+
+// cleanList returns a bounded copy of in with clean applied to each item.
+func cleanList[T any](in []T, clean func(*T)) []T {
+	out := slices.Clone(in[:min(len(in), maxListItems)])
+	for i := range out {
+		clean(&out[i])
+	}
+	return out
 }

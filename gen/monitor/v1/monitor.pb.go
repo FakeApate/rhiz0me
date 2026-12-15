@@ -1879,6 +1879,528 @@ func (x *GetSysInfoResponse) GetHost() map[string]string {
 	return nil
 }
 
+type GetInventoryRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInventoryRequest) Reset() {
+	*x = GetInventoryRequest{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[31]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInventoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInventoryRequest) ProtoMessage() {}
+
+func (x *GetInventoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[31]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInventoryRequest.ProtoReflect.Descriptor instead.
+func (*GetInventoryRequest) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{31}
+}
+
+func (x *GetInventoryRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+type GetInventoryResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Inventory     *HostInventory         `protobuf:"bytes,1,opt,name=inventory,proto3" json:"inventory,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetInventoryResponse) Reset() {
+	*x = GetInventoryResponse{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[32]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetInventoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetInventoryResponse) ProtoMessage() {}
+
+func (x *GetInventoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[32]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetInventoryResponse.ProtoReflect.Descriptor instead.
+func (*GetInventoryResponse) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{32}
+}
+
+func (x *GetInventoryResponse) GetInventory() *HostInventory {
+	if x != nil {
+		return x.Inventory
+	}
+	return nil
+}
+
+// HostInventory describes a node's hardware and system. An empty string or an unset field is
+// a value the host cannot supply.
+type HostInventory struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Os            *HostOs                `protobuf:"bytes,1,opt,name=os,proto3" json:"os,omitempty"`
+	Cpu           *HostCpu               `protobuf:"bytes,2,opt,name=cpu,proto3" json:"cpu,omitempty"`
+	MemTotalBytes *uint64                `protobuf:"varint,3,opt,name=mem_total_bytes,json=memTotalBytes,proto3,oneof" json:"mem_total_bytes,omitempty"`
+	Mainboard     *HostBoard             `protobuf:"bytes,4,opt,name=mainboard,proto3" json:"mainboard,omitempty"`
+	Product       *HostBoard             `protobuf:"bytes,5,opt,name=product,proto3" json:"product,omitempty"`
+	Disks         []*HostDisk            `protobuf:"bytes,6,rep,name=disks,proto3" json:"disks,omitempty"`
+	Interfaces    []*HostInterface       `protobuf:"bytes,7,rep,name=interfaces,proto3" json:"interfaces,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostInventory) Reset() {
+	*x = HostInventory{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostInventory) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostInventory) ProtoMessage() {}
+
+func (x *HostInventory) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostInventory.ProtoReflect.Descriptor instead.
+func (*HostInventory) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *HostInventory) GetOs() *HostOs {
+	if x != nil {
+		return x.Os
+	}
+	return nil
+}
+
+func (x *HostInventory) GetCpu() *HostCpu {
+	if x != nil {
+		return x.Cpu
+	}
+	return nil
+}
+
+func (x *HostInventory) GetMemTotalBytes() uint64 {
+	if x != nil && x.MemTotalBytes != nil {
+		return *x.MemTotalBytes
+	}
+	return 0
+}
+
+func (x *HostInventory) GetMainboard() *HostBoard {
+	if x != nil {
+		return x.Mainboard
+	}
+	return nil
+}
+
+func (x *HostInventory) GetProduct() *HostBoard {
+	if x != nil {
+		return x.Product
+	}
+	return nil
+}
+
+func (x *HostInventory) GetDisks() []*HostDisk {
+	if x != nil {
+		return x.Disks
+	}
+	return nil
+}
+
+func (x *HostInventory) GetInterfaces() []*HostInterface {
+	if x != nil {
+		return x.Interfaces
+	}
+	return nil
+}
+
+type HostOs struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Version       string                 `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Kernel        string                 `protobuf:"bytes,3,opt,name=kernel,proto3" json:"kernel,omitempty"`
+	Arch          string                 `protobuf:"bytes,4,opt,name=arch,proto3" json:"arch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostOs) Reset() {
+	*x = HostOs{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[34]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostOs) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostOs) ProtoMessage() {}
+
+func (x *HostOs) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[34]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostOs.ProtoReflect.Descriptor instead.
+func (*HostOs) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{34}
+}
+
+func (x *HostOs) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HostOs) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *HostOs) GetKernel() string {
+	if x != nil {
+		return x.Kernel
+	}
+	return ""
+}
+
+func (x *HostOs) GetArch() string {
+	if x != nil {
+		return x.Arch
+	}
+	return ""
+}
+
+type HostCpu struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Model         string                 `protobuf:"bytes,1,opt,name=model,proto3" json:"model,omitempty"`
+	Cores         *uint64                `protobuf:"varint,2,opt,name=cores,proto3,oneof" json:"cores,omitempty"`
+	Threads       *uint64                `protobuf:"varint,3,opt,name=threads,proto3,oneof" json:"threads,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostCpu) Reset() {
+	*x = HostCpu{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostCpu) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostCpu) ProtoMessage() {}
+
+func (x *HostCpu) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostCpu.ProtoReflect.Descriptor instead.
+func (*HostCpu) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *HostCpu) GetModel() string {
+	if x != nil {
+		return x.Model
+	}
+	return ""
+}
+
+func (x *HostCpu) GetCores() uint64 {
+	if x != nil && x.Cores != nil {
+		return *x.Cores
+	}
+	return 0
+}
+
+func (x *HostCpu) GetThreads() uint64 {
+	if x != nil && x.Threads != nil {
+		return *x.Threads
+	}
+	return 0
+}
+
+type HostBoard struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Vendor        string                 `protobuf:"bytes,1,opt,name=vendor,proto3" json:"vendor,omitempty"`
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	Version       string                 `protobuf:"bytes,3,opt,name=version,proto3" json:"version,omitempty"`
+	Serial        string                 `protobuf:"bytes,4,opt,name=serial,proto3" json:"serial,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostBoard) Reset() {
+	*x = HostBoard{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[36]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostBoard) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostBoard) ProtoMessage() {}
+
+func (x *HostBoard) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[36]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostBoard.ProtoReflect.Descriptor instead.
+func (*HostBoard) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{36}
+}
+
+func (x *HostBoard) GetVendor() string {
+	if x != nil {
+		return x.Vendor
+	}
+	return ""
+}
+
+func (x *HostBoard) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HostBoard) GetVersion() string {
+	if x != nil {
+		return x.Version
+	}
+	return ""
+}
+
+func (x *HostBoard) GetSerial() string {
+	if x != nil {
+		return x.Serial
+	}
+	return ""
+}
+
+type HostDisk struct {
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Device         string                 `protobuf:"bytes,1,opt,name=device,proto3" json:"device,omitempty"`
+	MountPoint     string                 `protobuf:"bytes,2,opt,name=mount_point,json=mountPoint,proto3" json:"mount_point,omitempty"`
+	FileSystem     string                 `protobuf:"bytes,3,opt,name=file_system,json=fileSystem,proto3" json:"file_system,omitempty"`
+	Kind           string                 `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`
+	Removable      bool                   `protobuf:"varint,5,opt,name=removable,proto3" json:"removable,omitempty"`
+	TotalBytes     uint64                 `protobuf:"varint,6,opt,name=total_bytes,json=totalBytes,proto3" json:"total_bytes,omitempty"`
+	AvailableBytes uint64                 `protobuf:"varint,7,opt,name=available_bytes,json=availableBytes,proto3" json:"available_bytes,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
+}
+
+func (x *HostDisk) Reset() {
+	*x = HostDisk{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[37]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostDisk) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostDisk) ProtoMessage() {}
+
+func (x *HostDisk) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[37]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostDisk.ProtoReflect.Descriptor instead.
+func (*HostDisk) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{37}
+}
+
+func (x *HostDisk) GetDevice() string {
+	if x != nil {
+		return x.Device
+	}
+	return ""
+}
+
+func (x *HostDisk) GetMountPoint() string {
+	if x != nil {
+		return x.MountPoint
+	}
+	return ""
+}
+
+func (x *HostDisk) GetFileSystem() string {
+	if x != nil {
+		return x.FileSystem
+	}
+	return ""
+}
+
+func (x *HostDisk) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *HostDisk) GetRemovable() bool {
+	if x != nil {
+		return x.Removable
+	}
+	return false
+}
+
+func (x *HostDisk) GetTotalBytes() uint64 {
+	if x != nil {
+		return x.TotalBytes
+	}
+	return 0
+}
+
+func (x *HostDisk) GetAvailableBytes() uint64 {
+	if x != nil {
+		return x.AvailableBytes
+	}
+	return 0
+}
+
+type HostInterface struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Name          string                 `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Mac           string                 `protobuf:"bytes,2,opt,name=mac,proto3" json:"mac,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostInterface) Reset() {
+	*x = HostInterface{}
+	mi := &file_monitor_v1_monitor_proto_msgTypes[38]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostInterface) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostInterface) ProtoMessage() {}
+
+func (x *HostInterface) ProtoReflect() protoreflect.Message {
+	mi := &file_monitor_v1_monitor_proto_msgTypes[38]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostInterface.ProtoReflect.Descriptor instead.
+func (*HostInterface) Descriptor() ([]byte, []int) {
+	return file_monitor_v1_monitor_proto_rawDescGZIP(), []int{38}
+}
+
+func (x *HostInterface) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *HostInterface) GetMac() string {
+	if x != nil {
+		return x.Mac
+	}
+	return ""
+}
+
 var File_monitor_v1_monitor_proto protoreflect.FileDescriptor
 
 const file_monitor_v1_monitor_proto_rawDesc = "" +
@@ -2013,7 +2535,53 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\x04host\x18\x02 \x03(\v2(.monitor.v1.GetSysInfoResponse.HostEntryR\x04host\x1a7\n" +
 	"\tHostEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\x80\x01\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"%\n" +
+	"\x13GetInventoryRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"O\n" +
+	"\x14GetInventoryResponse\x127\n" +
+	"\tinventory\x18\x01 \x01(\v2\x19.monitor.v1.HostInventoryR\tinventory\"\xe8\x02\n" +
+	"\rHostInventory\x12\"\n" +
+	"\x02os\x18\x01 \x01(\v2\x12.monitor.v1.HostOsR\x02os\x12%\n" +
+	"\x03cpu\x18\x02 \x01(\v2\x13.monitor.v1.HostCpuR\x03cpu\x12+\n" +
+	"\x0fmem_total_bytes\x18\x03 \x01(\x04H\x00R\rmemTotalBytes\x88\x01\x01\x123\n" +
+	"\tmainboard\x18\x04 \x01(\v2\x15.monitor.v1.HostBoardR\tmainboard\x12/\n" +
+	"\aproduct\x18\x05 \x01(\v2\x15.monitor.v1.HostBoardR\aproduct\x12*\n" +
+	"\x05disks\x18\x06 \x03(\v2\x14.monitor.v1.HostDiskR\x05disks\x129\n" +
+	"\n" +
+	"interfaces\x18\a \x03(\v2\x19.monitor.v1.HostInterfaceR\n" +
+	"interfacesB\x12\n" +
+	"\x10_mem_total_bytes\"b\n" +
+	"\x06HostOs\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x18\n" +
+	"\aversion\x18\x02 \x01(\tR\aversion\x12\x16\n" +
+	"\x06kernel\x18\x03 \x01(\tR\x06kernel\x12\x12\n" +
+	"\x04arch\x18\x04 \x01(\tR\x04arch\"o\n" +
+	"\aHostCpu\x12\x14\n" +
+	"\x05model\x18\x01 \x01(\tR\x05model\x12\x19\n" +
+	"\x05cores\x18\x02 \x01(\x04H\x00R\x05cores\x88\x01\x01\x12\x1d\n" +
+	"\athreads\x18\x03 \x01(\x04H\x01R\athreads\x88\x01\x01B\b\n" +
+	"\x06_coresB\n" +
+	"\n" +
+	"\b_threads\"i\n" +
+	"\tHostBoard\x12\x16\n" +
+	"\x06vendor\x18\x01 \x01(\tR\x06vendor\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
+	"\aversion\x18\x03 \x01(\tR\aversion\x12\x16\n" +
+	"\x06serial\x18\x04 \x01(\tR\x06serial\"\xe0\x01\n" +
+	"\bHostDisk\x12\x16\n" +
+	"\x06device\x18\x01 \x01(\tR\x06device\x12\x1f\n" +
+	"\vmount_point\x18\x02 \x01(\tR\n" +
+	"mountPoint\x12\x1f\n" +
+	"\vfile_system\x18\x03 \x01(\tR\n" +
+	"fileSystem\x12\x12\n" +
+	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x1c\n" +
+	"\tremovable\x18\x05 \x01(\bR\tremovable\x12\x1f\n" +
+	"\vtotal_bytes\x18\x06 \x01(\x04R\n" +
+	"totalBytes\x12'\n" +
+	"\x0favailable_bytes\x18\a \x01(\x04R\x0eavailableBytes\"5\n" +
+	"\rHostInterface\x12\x12\n" +
+	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
+	"\x03mac\x18\x02 \x01(\tR\x03mac*\x80\x01\n" +
 	"\fReachability\x12\x1c\n" +
 	"\x18REACHABILITY_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14REACHABILITY_UNKNOWN\x10\x01\x12\x1a\n" +
@@ -2024,7 +2592,7 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\x17CHANGE_KIND_UNSPECIFIED\x10\x00\x12\x15\n" +
 	"\x11CHANGE_KIND_ADDED\x10\x01\x12\x17\n" +
 	"\x13CHANGE_KIND_UPDATED\x10\x02\x12\x17\n" +
-	"\x13CHANGE_KIND_REMOVED\x10\x032\xe3\x06\n" +
+	"\x13CHANGE_KIND_REMOVED\x10\x032\xb6\a\n" +
 	"\x0eMonitorService\x12H\n" +
 	"\tListNodes\x12\x1c.monitor.v1.ListNodesRequest\x1a\x1d.monitor.v1.ListNodesResponse\x12B\n" +
 	"\aGetNode\x12\x1a.monitor.v1.GetNodeRequest\x1a\x1b.monitor.v1.GetNodeResponse\x12T\n" +
@@ -2040,7 +2608,8 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"PushConfig\x12\x1d.monitor.v1.PushConfigRequest\x1a\x1e.monitor.v1.PushConfigResponse\x12K\n" +
 	"\n" +
-	"GetSysInfo\x12\x1d.monitor.v1.GetSysInfoRequest\x1a\x1e.monitor.v1.GetSysInfoResponseB\x9e\x01\n" +
+	"GetSysInfo\x12\x1d.monitor.v1.GetSysInfoRequest\x1a\x1e.monitor.v1.GetSysInfoResponse\x12Q\n" +
+	"\fGetInventory\x12\x1f.monitor.v1.GetInventoryRequest\x1a .monitor.v1.GetInventoryResponseB\x9e\x01\n" +
 	"\x0ecom.monitor.v1B\fMonitorProtoP\x01Z5github.com/fakeapate/rhiz0me/gen/monitor/v1;monitorv1\xa2\x02\x03MXX\xaa\x02\n" +
 	"Monitor.V1\xca\x02\n" +
 	"Monitor\\V1\xe2\x02\x16Monitor\\V1\\GPBMetadata\xea\x02\vMonitor::V1b\x06proto3"
@@ -2058,7 +2627,7 @@ func file_monitor_v1_monitor_proto_rawDescGZIP() []byte {
 }
 
 var file_monitor_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_monitor_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_monitor_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
 var file_monitor_v1_monitor_proto_goTypes = []any{
 	(Reachability)(0),              // 0: monitor.v1.Reachability
 	(ChangeKind)(0),                // 1: monitor.v1.ChangeKind
@@ -2093,12 +2662,20 @@ var file_monitor_v1_monitor_proto_goTypes = []any{
 	(*PushConfigResponse)(nil),     // 30: monitor.v1.PushConfigResponse
 	(*GetSysInfoRequest)(nil),      // 31: monitor.v1.GetSysInfoRequest
 	(*GetSysInfoResponse)(nil),     // 32: monitor.v1.GetSysInfoResponse
-	nil,                            // 33: monitor.v1.NodeConfig.PortsEntry
-	nil,                            // 34: monitor.v1.GetSysInfoResponse.HostEntry
-	(*v1.ProvisioningRecord)(nil),  // 35: factory.v1.ProvisioningRecord
+	(*GetInventoryRequest)(nil),    // 33: monitor.v1.GetInventoryRequest
+	(*GetInventoryResponse)(nil),   // 34: monitor.v1.GetInventoryResponse
+	(*HostInventory)(nil),          // 35: monitor.v1.HostInventory
+	(*HostOs)(nil),                 // 36: monitor.v1.HostOs
+	(*HostCpu)(nil),                // 37: monitor.v1.HostCpu
+	(*HostBoard)(nil),              // 38: monitor.v1.HostBoard
+	(*HostDisk)(nil),               // 39: monitor.v1.HostDisk
+	(*HostInterface)(nil),          // 40: monitor.v1.HostInterface
+	nil,                            // 41: monitor.v1.NodeConfig.PortsEntry
+	nil,                            // 42: monitor.v1.GetSysInfoResponse.HostEntry
+	(*v1.ProvisioningRecord)(nil),  // 43: factory.v1.ProvisioningRecord
 }
 var file_monitor_v1_monitor_proto_depIdxs = []int32{
-	35, // 0: monitor.v1.Node.record:type_name -> factory.v1.ProvisioningRecord
+	43, // 0: monitor.v1.Node.record:type_name -> factory.v1.ProvisioningRecord
 	0,  // 1: monitor.v1.Node.reachability:type_name -> monitor.v1.Reachability
 	24, // 2: monitor.v1.Node.config:type_name -> monitor.v1.NodeConfig
 	24, // 3: monitor.v1.Node.desired:type_name -> monitor.v1.NodeConfig
@@ -2116,40 +2693,49 @@ var file_monitor_v1_monitor_proto_depIdxs = []int32{
 	2,  // 15: monitor.v1.RosterSnapshot.nodes:type_name -> monitor.v1.Node
 	1,  // 16: monitor.v1.RosterChange.kind:type_name -> monitor.v1.ChangeKind
 	2,  // 17: monitor.v1.RosterChange.node:type_name -> monitor.v1.Node
-	33, // 18: monitor.v1.NodeConfig.ports:type_name -> monitor.v1.NodeConfig.PortsEntry
+	41, // 18: monitor.v1.NodeConfig.ports:type_name -> monitor.v1.NodeConfig.PortsEntry
 	26, // 19: monitor.v1.SysInfo.temperatures:type_name -> monitor.v1.Temperature
 	24, // 20: monitor.v1.GetConfigResponse.config:type_name -> monitor.v1.NodeConfig
 	24, // 21: monitor.v1.PushConfigRequest.config:type_name -> monitor.v1.NodeConfig
 	24, // 22: monitor.v1.PushConfigResponse.config:type_name -> monitor.v1.NodeConfig
 	25, // 23: monitor.v1.GetSysInfoResponse.sysinfo:type_name -> monitor.v1.SysInfo
-	34, // 24: monitor.v1.GetSysInfoResponse.host:type_name -> monitor.v1.GetSysInfoResponse.HostEntry
-	3,  // 25: monitor.v1.MonitorService.ListNodes:input_type -> monitor.v1.ListNodesRequest
-	5,  // 26: monitor.v1.MonitorService.GetNode:input_type -> monitor.v1.GetNodeRequest
-	7,  // 27: monitor.v1.MonitorService.GetSyncStatus:input_type -> monitor.v1.GetSyncStatusRequest
-	10, // 28: monitor.v1.MonitorService.ListEvents:input_type -> monitor.v1.ListEventsRequest
-	13, // 29: monitor.v1.MonitorService.ListBuilds:input_type -> monitor.v1.ListBuildsRequest
-	15, // 30: monitor.v1.MonitorService.WatchTelemetry:input_type -> monitor.v1.WatchTelemetryRequest
-	19, // 31: monitor.v1.MonitorService.WatchEvents:input_type -> monitor.v1.WatchEventsRequest
-	20, // 32: monitor.v1.MonitorService.WatchRoster:input_type -> monitor.v1.WatchRosterRequest
-	27, // 33: monitor.v1.MonitorService.GetConfig:input_type -> monitor.v1.GetConfigRequest
-	29, // 34: monitor.v1.MonitorService.PushConfig:input_type -> monitor.v1.PushConfigRequest
-	31, // 35: monitor.v1.MonitorService.GetSysInfo:input_type -> monitor.v1.GetSysInfoRequest
-	4,  // 36: monitor.v1.MonitorService.ListNodes:output_type -> monitor.v1.ListNodesResponse
-	6,  // 37: monitor.v1.MonitorService.GetNode:output_type -> monitor.v1.GetNodeResponse
-	8,  // 38: monitor.v1.MonitorService.GetSyncStatus:output_type -> monitor.v1.GetSyncStatusResponse
-	11, // 39: monitor.v1.MonitorService.ListEvents:output_type -> monitor.v1.ListEventsResponse
-	14, // 40: monitor.v1.MonitorService.ListBuilds:output_type -> monitor.v1.ListBuildsResponse
-	16, // 41: monitor.v1.MonitorService.WatchTelemetry:output_type -> monitor.v1.WatchTelemetryResponse
-	9,  // 42: monitor.v1.MonitorService.WatchEvents:output_type -> monitor.v1.Event
-	21, // 43: monitor.v1.MonitorService.WatchRoster:output_type -> monitor.v1.WatchRosterResponse
-	28, // 44: monitor.v1.MonitorService.GetConfig:output_type -> monitor.v1.GetConfigResponse
-	30, // 45: monitor.v1.MonitorService.PushConfig:output_type -> monitor.v1.PushConfigResponse
-	32, // 46: monitor.v1.MonitorService.GetSysInfo:output_type -> monitor.v1.GetSysInfoResponse
-	36, // [36:47] is the sub-list for method output_type
-	25, // [25:36] is the sub-list for method input_type
-	25, // [25:25] is the sub-list for extension type_name
-	25, // [25:25] is the sub-list for extension extendee
-	0,  // [0:25] is the sub-list for field type_name
+	42, // 24: monitor.v1.GetSysInfoResponse.host:type_name -> monitor.v1.GetSysInfoResponse.HostEntry
+	35, // 25: monitor.v1.GetInventoryResponse.inventory:type_name -> monitor.v1.HostInventory
+	36, // 26: monitor.v1.HostInventory.os:type_name -> monitor.v1.HostOs
+	37, // 27: monitor.v1.HostInventory.cpu:type_name -> monitor.v1.HostCpu
+	38, // 28: monitor.v1.HostInventory.mainboard:type_name -> monitor.v1.HostBoard
+	38, // 29: monitor.v1.HostInventory.product:type_name -> monitor.v1.HostBoard
+	39, // 30: monitor.v1.HostInventory.disks:type_name -> monitor.v1.HostDisk
+	40, // 31: monitor.v1.HostInventory.interfaces:type_name -> monitor.v1.HostInterface
+	3,  // 32: monitor.v1.MonitorService.ListNodes:input_type -> monitor.v1.ListNodesRequest
+	5,  // 33: monitor.v1.MonitorService.GetNode:input_type -> monitor.v1.GetNodeRequest
+	7,  // 34: monitor.v1.MonitorService.GetSyncStatus:input_type -> monitor.v1.GetSyncStatusRequest
+	10, // 35: monitor.v1.MonitorService.ListEvents:input_type -> monitor.v1.ListEventsRequest
+	13, // 36: monitor.v1.MonitorService.ListBuilds:input_type -> monitor.v1.ListBuildsRequest
+	15, // 37: monitor.v1.MonitorService.WatchTelemetry:input_type -> monitor.v1.WatchTelemetryRequest
+	19, // 38: monitor.v1.MonitorService.WatchEvents:input_type -> monitor.v1.WatchEventsRequest
+	20, // 39: monitor.v1.MonitorService.WatchRoster:input_type -> monitor.v1.WatchRosterRequest
+	27, // 40: monitor.v1.MonitorService.GetConfig:input_type -> monitor.v1.GetConfigRequest
+	29, // 41: monitor.v1.MonitorService.PushConfig:input_type -> monitor.v1.PushConfigRequest
+	31, // 42: monitor.v1.MonitorService.GetSysInfo:input_type -> monitor.v1.GetSysInfoRequest
+	33, // 43: monitor.v1.MonitorService.GetInventory:input_type -> monitor.v1.GetInventoryRequest
+	4,  // 44: monitor.v1.MonitorService.ListNodes:output_type -> monitor.v1.ListNodesResponse
+	6,  // 45: monitor.v1.MonitorService.GetNode:output_type -> monitor.v1.GetNodeResponse
+	8,  // 46: monitor.v1.MonitorService.GetSyncStatus:output_type -> monitor.v1.GetSyncStatusResponse
+	11, // 47: monitor.v1.MonitorService.ListEvents:output_type -> monitor.v1.ListEventsResponse
+	14, // 48: monitor.v1.MonitorService.ListBuilds:output_type -> monitor.v1.ListBuildsResponse
+	16, // 49: monitor.v1.MonitorService.WatchTelemetry:output_type -> monitor.v1.WatchTelemetryResponse
+	9,  // 50: monitor.v1.MonitorService.WatchEvents:output_type -> monitor.v1.Event
+	21, // 51: monitor.v1.MonitorService.WatchRoster:output_type -> monitor.v1.WatchRosterResponse
+	28, // 52: monitor.v1.MonitorService.GetConfig:output_type -> monitor.v1.GetConfigResponse
+	30, // 53: monitor.v1.MonitorService.PushConfig:output_type -> monitor.v1.PushConfigResponse
+	32, // 54: monitor.v1.MonitorService.GetSysInfo:output_type -> monitor.v1.GetSysInfoResponse
+	34, // 55: monitor.v1.MonitorService.GetInventory:output_type -> monitor.v1.GetInventoryResponse
+	44, // [44:56] is the sub-list for method output_type
+	32, // [32:44] is the sub-list for method input_type
+	32, // [32:32] is the sub-list for extension type_name
+	32, // [32:32] is the sub-list for extension extendee
+	0,  // [0:32] is the sub-list for field type_name
 }
 
 func init() { file_monitor_v1_monitor_proto_init() }
@@ -2166,13 +2752,15 @@ func file_monitor_v1_monitor_proto_init() {
 		(*WatchRosterResponse_Change)(nil),
 	}
 	file_monitor_v1_monitor_proto_msgTypes[23].OneofWrappers = []any{}
+	file_monitor_v1_monitor_proto_msgTypes[33].OneofWrappers = []any{}
+	file_monitor_v1_monitor_proto_msgTypes[35].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monitor_v1_monitor_proto_rawDesc), len(file_monitor_v1_monitor_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   33,
+			NumMessages:   41,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

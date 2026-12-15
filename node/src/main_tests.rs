@@ -229,6 +229,53 @@ fn health_matches_schema() {
     assert_shape("Temperature", &body["stats"]["temperatures"][0]);
 }
 
+#[test]
+fn inventory_matches_schema() {
+    let s = || Some("x".to_string());
+    let board = || host::Board {
+        vendor: s(),
+        name: s(),
+        version: s(),
+        serial: s(),
+    };
+    let body = serde_json::to_value(host::Inventory {
+        os: host::Os {
+            name: s(),
+            version: s(),
+            kernel: s(),
+            arch: s(),
+        },
+        cpu: host::Cpu {
+            model: s(),
+            cores: Some(1),
+            threads: Some(1),
+        },
+        mem_total_bytes: Some(1),
+        mainboard: board(),
+        product: board(),
+        disks: vec![host::Disk {
+            kind: s(),
+            ..Default::default()
+        }],
+        interfaces: vec![host::Interface::default()],
+    })
+    .unwrap();
+    assert_shape("HostInventory", &body);
+    assert_shape("HostOs", &body["os"]);
+    assert_shape("HostCpu", &body["cpu"]);
+    assert_shape("HostBoard", &body["mainboard"]);
+    assert_shape("HostBoard", &body["product"]);
+    assert_shape("HostDisk", &body["disks"][0]);
+    assert_shape("HostInterface", &body["interfaces"][0]);
+}
+
+#[tokio::test]
+async fn inventory_returns_hardware() {
+    let app = control_router(temp_state());
+    let body = get_json(&app, &format!("/{NODE_ID}/inventory")).await;
+    assert!(body["cpu"]["threads"].is_number(), "{body}");
+}
+
 // No JSON-schema validator crate is a dependency, so this checks the schema's
 // NodeConfig constraints (required, additionalProperties) against serde's behavior.
 #[test]

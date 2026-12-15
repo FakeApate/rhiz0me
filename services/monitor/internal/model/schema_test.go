@@ -97,6 +97,18 @@ func TestHostStatsMatchesSchema(t *testing.T) {
 	assertShape(t, "Temperature", "Temperature", Temperature{})
 }
 
+func TestHostInventoryMatchesSchema(t *testing.T) {
+	board := HostBoard{Vendor: "x", Name: "x", Version: "x", Serial: "x"}
+	disk := HostDisk{Kind: "ssd"}
+	assertShape(t, "HostInventory", "HostInventory", HostInventory{
+		MemTotalBytes: ptr[uint64](1), Disks: []HostDisk{disk}, Interfaces: []HostInterface{{}}})
+	assertShape(t, "HostOs", "HostOS", HostOS{Name: "x", Version: "x", Kernel: "x", Arch: "x"})
+	assertShape(t, "HostCpu", "HostCPU", HostCPU{Model: "x", Cores: ptr[uint64](1), Threads: ptr[uint64](1)})
+	assertShape(t, "HostBoard", "HostBoard", board)
+	assertShape(t, "HostDisk", "HostDisk", disk)
+	assertShape(t, "HostInterface", "HostInterface", HostInterface{})
+}
+
 func TestNodeConfigMatchesSchema(t *testing.T) {
 	assertShape(t, "NodeConfig", "NodeConfig", NodeConfig{
 		Ports:     map[string]string{"8080": "127.0.0.1:3000"},

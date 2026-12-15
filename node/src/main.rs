@@ -259,10 +259,12 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
 fn control_router(state: AppState) -> Router {
     let control = format!("/{NODE_ID}");
-    let inventory = format!("/{NODE_ID}/sysinfo");
+    let inventory = format!("/{NODE_ID}/inventory");
+    let sysinfo = format!("/{NODE_ID}/sysinfo");
     let router = Router::new()
         .route(&control, get(get_config).post(update_config))
-        .route(&inventory, get(get_inventory));
+        .route(&inventory, get(get_inventory))
+        .route(&sysinfo, get(get_sysinfo));
     #[cfg(feature = "debug-logging")]
     let router = router.layer(axum::middleware::from_fn(log_request));
     router.with_state(state)
@@ -299,7 +301,11 @@ async fn read_host<T: Send + 'static>(read: fn() -> T) -> Result<T, StatusCode> 
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-async fn get_inventory(State(state): State<AppState>) -> Json<BTreeMap<String, String>> {
+async fn get_inventory() -> Result<Json<host::Inventory>, StatusCode> {
+    read_host(host::inventory).await.map(Json)
+}
+
+async fn get_sysinfo(State(state): State<AppState>) -> Json<BTreeMap<String, String>> {
     let sources = state.config.read().await.inventory.clone();
     let refs: Vec<&str> = sources.iter().map(String::as_str).collect();
     Json(read_sources(&refs))

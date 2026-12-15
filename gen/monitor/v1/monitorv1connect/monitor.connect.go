@@ -65,6 +65,9 @@ const (
 	// MonitorServiceGetSysInfoProcedure is the fully-qualified name of the MonitorService's GetSysInfo
 	// RPC.
 	MonitorServiceGetSysInfoProcedure = "/monitor.v1.MonitorService/GetSysInfo"
+	// MonitorServiceGetInventoryProcedure is the fully-qualified name of the MonitorService's
+	// GetInventory RPC.
+	MonitorServiceGetInventoryProcedure = "/monitor.v1.MonitorService/GetInventory"
 )
 
 // MonitorServiceClient is a client for the monitor.v1.MonitorService service.
@@ -83,6 +86,7 @@ type MonitorServiceClient interface {
 	GetConfig(context.Context, *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error)
 	PushConfig(context.Context, *connect.Request[v1.PushConfigRequest]) (*connect.Response[v1.PushConfigResponse], error)
 	GetSysInfo(context.Context, *connect.Request[v1.GetSysInfoRequest]) (*connect.Response[v1.GetSysInfoResponse], error)
+	GetInventory(context.Context, *connect.Request[v1.GetInventoryRequest]) (*connect.Response[v1.GetInventoryResponse], error)
 }
 
 // NewMonitorServiceClient constructs a client for the monitor.v1.MonitorService service. By
@@ -162,6 +166,12 @@ func NewMonitorServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithSchema(monitorServiceMethods.ByName("GetSysInfo")),
 			connect.WithClientOptions(opts...),
 		),
+		getInventory: connect.NewClient[v1.GetInventoryRequest, v1.GetInventoryResponse](
+			httpClient,
+			baseURL+MonitorServiceGetInventoryProcedure,
+			connect.WithSchema(monitorServiceMethods.ByName("GetInventory")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -178,6 +188,7 @@ type monitorServiceClient struct {
 	getConfig      *connect.Client[v1.GetConfigRequest, v1.GetConfigResponse]
 	pushConfig     *connect.Client[v1.PushConfigRequest, v1.PushConfigResponse]
 	getSysInfo     *connect.Client[v1.GetSysInfoRequest, v1.GetSysInfoResponse]
+	getInventory   *connect.Client[v1.GetInventoryRequest, v1.GetInventoryResponse]
 }
 
 // ListNodes calls monitor.v1.MonitorService.ListNodes.
@@ -235,6 +246,11 @@ func (c *monitorServiceClient) GetSysInfo(ctx context.Context, req *connect.Requ
 	return c.getSysInfo.CallUnary(ctx, req)
 }
 
+// GetInventory calls monitor.v1.MonitorService.GetInventory.
+func (c *monitorServiceClient) GetInventory(ctx context.Context, req *connect.Request[v1.GetInventoryRequest]) (*connect.Response[v1.GetInventoryResponse], error) {
+	return c.getInventory.CallUnary(ctx, req)
+}
+
 // MonitorServiceHandler is an implementation of the monitor.v1.MonitorService service.
 type MonitorServiceHandler interface {
 	ListNodes(context.Context, *connect.Request[v1.ListNodesRequest]) (*connect.Response[v1.ListNodesResponse], error)
@@ -251,6 +267,7 @@ type MonitorServiceHandler interface {
 	GetConfig(context.Context, *connect.Request[v1.GetConfigRequest]) (*connect.Response[v1.GetConfigResponse], error)
 	PushConfig(context.Context, *connect.Request[v1.PushConfigRequest]) (*connect.Response[v1.PushConfigResponse], error)
 	GetSysInfo(context.Context, *connect.Request[v1.GetSysInfoRequest]) (*connect.Response[v1.GetSysInfoResponse], error)
+	GetInventory(context.Context, *connect.Request[v1.GetInventoryRequest]) (*connect.Response[v1.GetInventoryResponse], error)
 }
 
 // NewMonitorServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -326,6 +343,12 @@ func NewMonitorServiceHandler(svc MonitorServiceHandler, opts ...connect.Handler
 		connect.WithSchema(monitorServiceMethods.ByName("GetSysInfo")),
 		connect.WithHandlerOptions(opts...),
 	)
+	monitorServiceGetInventoryHandler := connect.NewUnaryHandler(
+		MonitorServiceGetInventoryProcedure,
+		svc.GetInventory,
+		connect.WithSchema(monitorServiceMethods.ByName("GetInventory")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/monitor.v1.MonitorService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case MonitorServiceListNodesProcedure:
@@ -350,6 +373,8 @@ func NewMonitorServiceHandler(svc MonitorServiceHandler, opts ...connect.Handler
 			monitorServicePushConfigHandler.ServeHTTP(w, r)
 		case MonitorServiceGetSysInfoProcedure:
 			monitorServiceGetSysInfoHandler.ServeHTTP(w, r)
+		case MonitorServiceGetInventoryProcedure:
+			monitorServiceGetInventoryHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -401,4 +426,8 @@ func (UnimplementedMonitorServiceHandler) PushConfig(context.Context, *connect.R
 
 func (UnimplementedMonitorServiceHandler) GetSysInfo(context.Context, *connect.Request[v1.GetSysInfoRequest]) (*connect.Response[v1.GetSysInfoResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monitor.v1.MonitorService.GetSysInfo is not implemented"))
+}
+
+func (UnimplementedMonitorServiceHandler) GetInventory(context.Context, *connect.Request[v1.GetInventoryRequest]) (*connect.Response[v1.GetInventoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("monitor.v1.MonitorService.GetInventory is not implemented"))
 }
