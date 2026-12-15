@@ -1,6 +1,6 @@
 // Package tui is the Bubble Tea front end of the operator. The root model owns the
-// current screen and at most one overlay; fleet state lives in console.Core and the
-// TUI keeps only screen state and staged edits.
+// workspace tabs and at most one overlay; fleet state lives in console.Core and the
+// TUI keeps only view state and staged edits.
 package tui
 
 import (
@@ -10,7 +10,6 @@ import (
 	"slices"
 	"time"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
@@ -37,15 +36,6 @@ func Run(ctx context.Context, d Deps) error {
 	return nil
 }
 
-type screen int
-
-const (
-	screenHome screen = iota
-	screenBuild
-	screenBuilds
-	screenEvents
-)
-
 const flashDuration = 5 * time.Second
 
 // updateMsg says the core's state changed.
@@ -58,28 +48,26 @@ type tickMsg time.Time
 type clearFlashMsg struct{ seq int }
 
 type app struct {
-	deps   Deps
-	screen screen
-	home   homeModel
-	events eventsModel
-	build  buildModel
-	builds buildsModel
-	// pendingNode is a freshly minted node to select once the roster has it.
-	pendingNode string
-	fetching    map[string]bool // nodes with a host inventory fetch in flight
-	overlay     overlay
-	snap        console.Snapshot
-	keys        keyMap
-	help        help.Model
-	width       int
-	height      int
-	flashText   string
-	flashErr    bool
-	flashSeq    int
+	deps      Deps
+	active    int // index into tabs()
+	home      homeModel
+	events    eventsModel
+	builds    buildsModel
+	buildTabs []*buildModel
+	buildGen  int             // the last watch generation handed to a build tab
+	fetching  map[string]bool // nodes with a host inventory fetch in flight
+	overlay   overlay
+	snap      console.Snapshot
+	keys      keyMap
+	width     int
+	height    int
+	flashText string
+	flashErr  bool
+	flashSeq  int
 }
 
 func newApp(d Deps) app {
-	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), build: newBuild(), builds: newBuilds(), fetching: map[string]bool{}, keys: newKeyMap(), help: help.New()}
+	a := app{deps: d, snap: d.Core.Snapshot(), home: newHome(), events: newEvents(), builds: newBuilds(), fetching: map[string]bool{}, keys: newKeyMap()}
 	a.home.detail.hostFn = d.Core.HostSourcesFor
 	a.home.setSnapshot(a.snap)
 	a.events.setEvents(a.snap.Events)
@@ -113,11 +101,13 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
-		a.help.SetWidth(msg.Width)
-		a.home.resize(msg.Width, max(msg.Height-1, 1)) // status bar
-		a.events.resize(msg.Width, max(msg.Height-1, 1))
-		a.build.resize(msg.Width, max(msg.Height-1, 1))
-		a.builds.resize(msg.Width, max(msg.Height-1, 1))
+		h := a.bodyHeight()
+		a.home.resize(msg.Width, h)
+		a.events.resize(msg.Width, h)
+		a.builds.resize(msg.Width, h)
+		for _, b := range a.buildTabs {
+			b.resize(msg.Width, h)
+		}
 	case updateMsg:
 		a.snap = a.deps.Core.Snapshot()
 		cmd = tea.Batch(a.applySnapshot(), waitForUpdate(a.deps.Core))
@@ -132,6 +122,11 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = msg.onYes
 	case openFormMsg:
 		a = a.withOverlay(msg.form)
+	case selectRowMsg:
+		a.home.detail.stage = nil
+		cmd = a.selectRow(msg.row)
+	case tea.MouseMsg:
+		cmd = a.handleMouse(msg)
 	case replayKeyMsg:
 		a.home.detail.stage = nil
 		cmd = a.handleKey(msg.key)
@@ -146,25 +141,18 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case openNodeMsg:
 		cmd = a.openNode(msg)
-	case leaveEventsMsg:
-		a.screen = screenHome
 	case openBuildMsg:
-		a.screen = screenBuild
-		a.pendingNode = ""
-		noFactory := !msg.done && a.deps.Factory == nil
-		msg.done = msg.done || noFactory
-		cmd = a.build.open(msg, a.deps.Factory)
-		if noFactory {
-			a.build.note = notConfigured + ", cannot follow the log"
+		cmd = a.openBuildTab(msg)
+	case watchStartedMsg:
+		if _, b := a.buildTab(msg.jobID); b != nil {
+			cmd = b.handle(msg)
+		} else if msg.cancel != nil { // the tab closed before the watch started
+			msg.cancel()
 		}
-	case watchStartedMsg, jobEventMsg:
-		cmd = a.build.handle(msg)
-		if a.build.fresh && a.build.state == "succeeded" { // the node is selected on success only
-			a.pendingNode = a.build.nodeID
+	case jobEventMsg:
+		if _, b := a.buildTab(msg.jobID); b != nil {
+			cmd = b.handle(msg)
 		}
-	case leaveBuildMsg:
-		a.screen = msg.to
-		a.applyPendingNode()
 	case buildsLoadedMsg:
 		a.builds.loading = false
 		a.builds.err = ""
@@ -188,21 +176,23 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		cmd = a.handleKey(msg)
 	case spinner.TickMsg:
-		// Each spinner rejects ticks that are not its own, so both get every tick, and
-		// an overlay or another screen never stalls them.
-		cmd = tea.Batch(a.home.handle(msg), a.build.handle(msg))
+		// Each spinner rejects ticks that are not its own, so all get every tick, and an
+		// overlay or another tab never stalls them.
+		cmds := []tea.Cmd{a.home.handle(msg)}
+		for _, b := range a.buildTabs {
+			cmds = append(cmds, b.handle(msg))
+		}
+		cmd = tea.Batch(cmds...)
 	default:
-		// Non-key messages (spinners, fetch results, cursor blink) go to the overlay
-		// when one is open, else to the active screen.
+		// Non-key messages (fetch results, cursor blink) go to the overlay when one is
+		// open, else to the active tab.
 		switch {
 		case a.overlay != nil:
 			cmd = a.updateOverlay(msg)
-		case a.screen == screenHome:
+		case a.active == tabDashboard:
 			cmd = a.home.handle(msg)
-		case a.screen == screenEvents:
+		case a.active == tabEventsLog:
 			cmd = a.events.handle(msg)
-		case a.screen == screenBuild:
-			cmd = a.build.handle(msg)
 		}
 	}
 	a.syncFocus()
@@ -231,7 +221,7 @@ func (a *app) startFetch(id string) tea.Cmd {
 // core has not tried yet; a failed attempt counts, so it never loops.
 func (a *app) autoFetch() tea.Cmd {
 	id := a.home.focusID()
-	if a.screen != screenHome || id == "" || a.home.detail.tab != tabInventory || a.home.node() == nil {
+	if a.active != tabDashboard || id == "" || a.home.detail.tab != tabInventory || a.home.node() == nil {
 		return nil
 	}
 	if _, ok := a.deps.Core.HostSourcesFor(id); ok {
@@ -240,11 +230,11 @@ func (a *app) autoFetch() tea.Cmd {
 	return a.startFetch(id)
 }
 
-// openNode goes home with the node selected, asking first when the node on screen has
+// openNode focuses the Dashboard with the node selected, asking first when the node on screen has
 // staged edits.
 func (a *app) openNode(m openNodeMsg) tea.Cmd {
 	if !slices.ContainsFunc(a.snap.Nodes, func(n console.NodeView) bool { return n.ID == m.id }) {
-		return a.flash("node "+m.id+" no longer in the fleet", true)
+		return a.flash("node "+m.id+" is not in the fleet", true)
 	}
 	if n := a.home.detail.stagedCount(); n > 0 && !m.force && m.id != a.home.selected {
 		return confirm(fmt.Sprintf("discard %d unsent changes?", n), func() tea.Msg { return openNodeMsg{id: m.id, force: true} })
@@ -253,43 +243,56 @@ func (a *app) openNode(m openNodeMsg) tea.Cmd {
 		a.home.detail.stage = nil
 	}
 	a.home.selectNode(m.id)
-	a.screen = screenHome
+	a.active = tabDashboard
 	return nil
 }
 
 func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
-	case msg.String() == "ctrl+c":
-		return tea.Quit
-	case a.overlay != nil:
-		return a.updateOverlay(msg)
-	case a.screen == screenEvents && a.events.filtering:
-		return a.events.update(msg, a.keys)
-	case a.screen == screenHome && a.home.filtering:
-		return a.home.update(msg, a.keys)
 	case key.Matches(msg, a.keys.Quit):
-		if n := a.home.detail.stagedCount(); n > 0 {
+		// ctrl+c asks first when edits are staged, even over an overlay; over the ask
+		// itself it quits, and without staged edits it always quits.
+		_, asking := a.overlay.(confirmDialog)
+		if n := a.home.detail.stagedCount(); n > 0 && !asking {
 			return confirm(fmt.Sprintf("discard %d unsent changes?", n), tea.Quit)
 		}
 		return tea.Quit
+	case a.overlay != nil:
+		return a.updateOverlay(msg)
+	case a.tabs()[a.active].typing():
+		if a.active == tabEventsLog {
+			return a.events.update(msg, a.keys)
+		}
+		return a.home.update(msg, a.keys)
 	case key.Matches(msg, a.keys.Help):
-		*a = a.withOverlay(helpOverlay{help: a.help, keys: a.keys})
+		*a = a.withOverlay(newHelpOverlay(a.keys, a.height))
 		return nil
-	case a.screen == screenEvents:
-		return a.events.update(msg, a.keys)
-	case a.screen == screenBuild:
-		return a.build.update(msg)
-	case a.screen == screenBuilds:
-		return a.builds.update(msg, a.deps.Monitor)
-	case msg.String() == "E" && a.screen == screenHome:
-		a.screen = screenEvents
+	case key.Matches(msg, a.keys.CloseTab):
+		return a.closeTab(a.active)
+	case key.Matches(msg, a.keys.NextTab):
+		a.cycleTab(1)
 		return nil
-	case a.screen == screenHome && (msg.String() == "d" || msg.String() == "c" || msg.String() == "R"):
-		return a.actionKey(msg)
-	case msg.String() == "m" && a.screen == screenHome:
-		return a.openMint()
-	case msg.String() == "b" && a.screen == screenHome:
+	case key.Matches(msg, a.keys.PrevTab):
+		a.cycleTab(-1)
+		return nil
+	case key.Matches(msg, a.keys.Events):
+		a.active = tabEventsLog
+		return nil
+	case key.Matches(msg, a.keys.Builds):
 		return a.openBuilds()
+	case key.Matches(msg, a.keys.Mint):
+		return a.openMint()
+	case a.active == tabEventsLog:
+		return a.events.update(msg, a.keys)
+	case a.active == tabBuildsList:
+		return a.builds.update(msg, a.keys, a.deps.Monitor)
+	case a.active >= firstBuildTab:
+		if key.Matches(msg, a.keys.Back) {
+			return a.closeTab(a.active)
+		}
+		return a.buildTabs[a.active-firstBuildTab].update(msg, a.keys)
+	case msg.String() == "d" || msg.String() == "c" || msg.String() == "R":
+		return a.actionKey(msg)
 	}
 	return a.home.update(msg, a.keys)
 }
@@ -298,7 +301,6 @@ func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 func (a *app) applySnapshot() tea.Cmd {
 	a.events.setEvents(a.snap.Events)
 	notice, gone := a.home.setSnapshot(a.snap)
-	a.applyPendingNode()
 	if gone {
 		// A form or dialog opened for the removed node would write into a dead stage.
 		switch a.overlay.(type) {
@@ -343,7 +345,7 @@ func (a *app) updateOverlay(msg tea.Msg) tea.Cmd {
 // syncFocus points the core's focused-node refresh at the detail on screen.
 func (a app) syncFocus() {
 	id := ""
-	if a.screen == screenHome {
+	if a.active == tabDashboard {
 		id = a.home.focusID()
 	}
 	if a.deps.Core.Focused() != id {
@@ -352,21 +354,24 @@ func (a app) syncFocus() {
 }
 
 func (a app) View() tea.View {
-	body := a.home.view()
-	switch a.screen {
-	case screenEvents:
+	var body string
+	switch {
+	case a.active == tabEventsLog:
 		body = a.events.view()
-	case screenBuild:
-		body = a.build.view()
-	case screenBuilds:
+	case a.active == tabBuildsList:
 		body = a.builds.view()
+	case a.active >= firstBuildTab:
+		body = a.buildTabs[a.active-firstBuildTab].view()
+	default:
+		body = a.home.view()
 	}
-	s := body + "\n" + a.statusBar()
+	s := a.tabBar() + "\n" + body + "\n" + a.statusBar()
 	if a.overlay != nil {
 		s = renderOverlay(s, a.width, a.height, frameDialog(a.overlay))
 	}
 	// Cut to the terminal so a tiny window never wraps or scrolls.
 	v := tea.NewView(lipgloss.NewStyle().MaxWidth(max(a.width, 1)).MaxHeight(max(a.height, 1)).Render(s))
 	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
 	return v
 }

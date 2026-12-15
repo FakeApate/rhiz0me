@@ -137,14 +137,14 @@ func TestNodesMintSurfacesStreamError(t *testing.T) {
 }
 
 func TestNodesMintRejectsBadProfile(t *testing.T) {
-	_, err := runErr(t, "nodes", "mint", "--profile", "bogus", "--addr", "http://127.0.0.1:1")
+	_, err := runErr(t, "nodes", "mint", "--profile", "bogus", "--addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "profile") {
 		t.Fatalf("want profile validation error, got %v", err)
 	}
 }
 
 func TestNodesMintRejectsBadArch(t *testing.T) {
-	_, err := runErr(t, "nodes", "mint", "--arch", "bogus", "--addr", "http://127.0.0.1:1")
+	_, err := runErr(t, "nodes", "mint", "--arch", "bogus", "--addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "arch") {
 		t.Fatalf("want arch validation error, got %v", err)
 	}
@@ -178,7 +178,7 @@ func TestNodesDownloadToFile(t *testing.T) {
 }
 
 func TestNodesDownloadRequiresExactlyOneKind(t *testing.T) {
-	_, err := runErr(t, "nodes", "download", "n1", "--addr", "http://127.0.0.1:1")
+	_, err := runErr(t, "nodes", "download", "n1", "--addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "exactly one") {
 		t.Fatalf("want kind validation error, got %v", err)
 	}

@@ -4,15 +4,10 @@ import (
 	"strings"
 	"time"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
 
 	"github.com/fakeapate/rhiz0me/operator/console"
-)
-
-var (
-	errStyle   = lipgloss.NewStyle().Foreground(lipgloss.Color("196"))
-	faintStyle = lipgloss.NewStyle().Faint(true)
-	titleStyle = lipgloss.NewStyle().Bold(true)
 )
 
 // statusText is the connection part of the status bar: the factory sync state, then
@@ -37,7 +32,20 @@ func statusText(snap console.Snapshot, now time.Time) string {
 	return strings.Join(parts, "  ")
 }
 
-// statusBar is the bottom line: the flash message, the connection status, the short help.
+// footerLine renders key and description pairs, led by the always-present help and tab keys so truncation drops action hints first.
+func footerLine(bs []key.Binding) string {
+	parts := []string{accentStyle.Render("?") + " help", accentStyle.Render("tab") + " tabs"}
+	for _, b := range bs {
+		if b.Enabled() {
+			parts = append(parts, accentStyle.Render(b.Help().Key)+" "+b.Help().Desc)
+		}
+	}
+	return strings.Join(parts, "  ")
+}
+
+// statusBar is the bottom line: the flash message, the connection status, the active
+// tab's keys. The first two are cut to leave the keys room, down to a third of the width,
+// and the line is cut to the terminal width.
 func (a app) statusBar() string {
 	var parts []string
 	if a.flashText != "" {
@@ -50,6 +58,11 @@ func (a app) statusBar() string {
 	if s := statusText(a.snap, time.Now()); s != "" {
 		parts = append(parts, s)
 	}
-	parts = append(parts, a.help.View(a.keys))
-	return " " + strings.Join(parts, "    ")
+	keys := footerLine(a.tabs()[a.active].footer(a.keys))
+	line := keys
+	if len(parts) > 0 {
+		room := max(a.width-lipgloss.Width(keys)-5, a.width/3) // 5: the leading space and the gap
+		line = lipgloss.NewStyle().MaxWidth(max(room, 1)).Render(strings.Join(parts, "    ")) + "    " + keys
+	}
+	return lipgloss.NewStyle().MaxWidth(max(a.width, 1)).Render(" " + line)
 }

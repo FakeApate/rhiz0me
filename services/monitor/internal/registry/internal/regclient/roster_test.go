@@ -82,7 +82,7 @@ func newTestSyncer(t *testing.T, url string) (*syncer, store.Store) {
 	t.Helper()
 	store := openTestStore(t)
 	logf := func(string, ...any) {}
-	return NewSyncer(store, NewClient(url), nil, nil, time.Hour, logf), store
+	return NewSyncer(store, NewClient(url, http.DefaultClient), nil, nil, time.Hour, logf), store
 }
 
 func TestSyncPopulatesMirror(t *testing.T) {
@@ -144,7 +144,7 @@ func TestSyncMirrorsRevokedAndEmitsEvent(t *testing.T) {
 	f := newFakeRegistry(t)
 	store := openTestStore(t)
 	recorder := hub.NewRecorder(store, nil, func(string, ...any) {})
-	sy := NewSyncer(store, NewClient(f.srv.URL), recorder, nil, time.Hour, func(string, ...any) {})
+	sy := NewSyncer(store, NewClient(f.srv.URL, http.DefaultClient), recorder, nil, time.Hour, func(string, ...any) {})
 	ctx := context.Background()
 
 	// First sync: both active. No revoke event yet.
@@ -204,7 +204,7 @@ func TestSyncPublishesRosterDeltas(t *testing.T) {
 	store := openTestStore(t)
 	rosterHub := hub.NewRosterHub()
 	sub := rosterHub.Subscribe()
-	sy := NewSyncer(store, NewClient(f.srv.URL), nil, rosterHub, time.Hour, func(string, ...any) {})
+	sy := NewSyncer(store, NewClient(f.srv.URL, http.DefaultClient), nil, rosterHub, time.Hour, func(string, ...any) {})
 	ctx := context.Background()
 
 	// First sync: two new nodes -> two ADDED.
@@ -273,7 +273,7 @@ func TestClientListURLShape(t *testing.T) {
 	// Guards against a double-slash when the base URL has a trailing slash.
 	f := newFakeRegistry(t)
 	f.resp = model.RosterPage{ContractVersion: 1, Cursor: 0}
-	client := NewClient(f.srv.URL + "/")
+	client := NewClient(f.srv.URL+"/", http.DefaultClient)
 	if _, err := client.List(context.Background(), 7); err != nil {
 		t.Fatalf("list: %v", err)
 	}

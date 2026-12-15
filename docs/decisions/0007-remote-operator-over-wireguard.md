@@ -25,11 +25,13 @@ call each other directly without a gateway. The operator machine depends on the 
 access to the host.
 
 **Current reality.** The tunnel is not built. The `Operator Interface` runs on the trusted host or
-inside the same private network and speaks Connect to the `Factory` and `Monitor` in plaintext.
-The compose stack binds `8080` and `8090` to host loopback and treats the private network as the
-confidentiality boundary. This is the supported deployment; the tunnel extends it to an off-host
+inside the same private network and speaks Connect to the `Factory` and `Monitor` over mTLS with pinned Ed25519 keys (ADR 0009).
+The compose stack binds `8080` and `8090` to host loopback; the mTLS handshake authenticates and
+encrypts every connection. This is the supported deployment; the tunnel extends it to an off-host
 operator and adds nothing to the in-host case.
 There is no WireGuard stub directory in the tree.
+
+ADR [0009](0009-operator-mtls-with-minted-identity.md) adds application-level mTLS above the tunnel.
 
 ## Considered alternatives
 

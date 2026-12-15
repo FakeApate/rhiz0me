@@ -16,7 +16,7 @@ func NewRootCommand() *cobra.Command {
 		Short:        "Rhiz0me factory registry: node service and offline tooling",
 		SilenceUsage: true, // a runtime error is not a usage error
 	}
-	root.AddCommand(serveCommand(), nodesCommand(), doctorCommand())
+	root.AddCommand(serveCommand(), nodesCommand(), operatorsCommand(), doctorCommand())
 	return root
 }
 

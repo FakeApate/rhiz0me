@@ -21,6 +21,7 @@ import (
 	"github.com/fakeapate/rhiz0me/operator/console"
 	"github.com/fakeapate/rhiz0me/operator/internal/factorytest"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 const actionNodeID = "0123456789abcdef"
@@ -45,13 +46,13 @@ func newActionApp(t *testing.T, manifestSum string, ff *factorytest.Fake) app {
 			return ctx.Err()
 		},
 	})
-	m := client.NewMonitor(mon)
+	m := client.NewMonitor(mon, mtlstest.ID)
 	core := console.New(m)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go core.Run(ctx)
 	waitFor(t, func() bool { s := core.Snapshot(); return s.Connected && len(s.Nodes) == 2 })
-	d := Deps{Core: core, Monitor: m, Factory: client.New(factorytest.Start(t, ff))}
+	d := Deps{Core: core, Monitor: m, Factory: client.New(factorytest.Start(t, ff), mtlstest.ID)}
 	a, _ := send(newApp(d), tea.WindowSizeMsg{Width: 120, Height: 30}, updateMsg{})
 	return a
 }
@@ -117,14 +118,14 @@ func TestDownloadMismatchShowsCheck(t *testing.T) {
 
 func TestDownloadHiddenForRevoked(t *testing.T) {
 	a := newActionApp(t, "x", artifactFake(nil, nil))
-	if h := a.help.FullHelpView(a.keys.FullHelp()); !strings.Contains(h, "download") {
+	if h := footerLine(a.tabs()[a.active].footer(a.keys)); !strings.Contains(h, "download") {
 		t.Fatalf("download missing on an active node:\n%s", h)
 	}
 	a, _ = send(a, press("down"), press("d"))
 	if a.home.selected != "zz-revoked" || a.overlay != nil {
 		t.Fatalf("selected %q, overlay %v", a.home.selected, a.overlay)
 	}
-	h := a.help.FullHelpView(a.keys.FullHelp())
+	h := footerLine(a.tabs()[a.active].footer(a.keys))
 	if strings.Contains(h, "download") || strings.Contains(h, "revoke") {
 		t.Fatalf("help offers download or revoke on a revoked node:\n%s", h)
 	}

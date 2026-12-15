@@ -114,7 +114,7 @@ func TestMonitorInspectNotFound(t *testing.T) {
 }
 
 func TestMonitorUnreachable(t *testing.T) {
-	_, err := runErr(t, "monitor", "ls", "--monitor-addr", "http://127.0.0.1:1")
+	_, err := runErr(t, "monitor", "ls", "--monitor-addr", "https://127.0.0.1:1")
 	if err == nil || !strings.Contains(err.Error(), "monitor unreachable") {
 		t.Fatalf("want monitor-unreachable message, got %v", err)
 	}

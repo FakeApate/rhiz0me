@@ -31,7 +31,7 @@ type revokeDoneMsg struct {
 	err  error
 }
 
-// actionKey handles d, c and R on the home screen for the selected node.
+// actionKey handles d, c and R on the Dashboard for the selected node.
 func (a *app) actionKey(msg tea.KeyPressMsg) tea.Cmd {
 	n := a.home.node()
 	if n == nil {
@@ -66,20 +66,16 @@ func (a *app) actionKey(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// updateActionKeys shows each screen and tab key in the help only where it applies.
+// updateActionKeys shows each tab and sub-tab key in the help only where it applies.
 func (a *app) updateActionKeys() {
 	n := a.home.node()
-	ok := a.screen == screenHome && n != nil
+	ok := a.active == tabDashboard && n != nil
 	live := ok && n.Lifecycle != lifecycleRevoked
 	a.keys.Download.SetEnabled(live)
 	a.keys.Revoke.SetEnabled(live)
 	a.keys.Copy.SetEnabled(ok && n.OnionURL != "")
-	home := a.screen == screenHome
-	a.keys.Mint.SetEnabled(home)
-	a.keys.Builds.SetEnabled(home)
-	a.keys.Events.SetEnabled(home)
 	d := a.home.detail
-	detail := ok && a.home.detailOpen
+	detail := ok && a.home.focus == paneDetail
 	cfg := detail && d.tab <= tabInventory
 	a.keys.Add.SetEnabled(cfg)
 	a.keys.Remove.SetEnabled(cfg)
@@ -88,7 +84,7 @@ func (a *app) updateActionKeys() {
 	a.keys.Push.SetEnabled(cfg)
 	a.keys.Edit.SetEnabled(detail && d.tab == tabPorts)
 	a.keys.Fetch.SetEnabled(detail && (d.tab == tabSysinfo || d.tab == tabInventory))
-	a.keys.OpenNode.SetEnabled(a.screen == screenEvents)
+	a.keys.OpenNode.SetEnabled(a.active == tabEventsLog)
 }
 
 func newActionKeys() (dl, cp, rv key.Binding) {
@@ -132,7 +128,7 @@ func (d *downloadDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return d, tea.Batch(closeOverlay, flashCmd(msg.note, false))
 	case tea.KeyPressMsg:
 		switch {
-		case msg.String() == "esc":
+		case msg.String() == "esc": // literal: these dialogs take typed text, so q is not Back
 			if d.busy {
 				d.cancel()
 			}

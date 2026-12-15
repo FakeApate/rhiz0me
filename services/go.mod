@@ -5,6 +5,7 @@ go 1.26.3
 require (
 	connectrpc.com/connect v1.21.1
 	github.com/fakeapate/rhiz0me/gen v0.0.0
+	github.com/fakeapate/rhiz0me/mtls v0.0.0
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/spf13/cobra v1.10.2
@@ -67,3 +68,5 @@ require (
 tool github.com/sqlc-dev/sqlc/cmd/sqlc
 
 replace github.com/fakeapate/rhiz0me/gen => ../gen
+
+replace github.com/fakeapate/rhiz0me/mtls => ../mtls

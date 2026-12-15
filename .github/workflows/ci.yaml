@@ -48,10 +48,11 @@ jobs:
       - uses: actions/checkout@v7
       - name: vet and test
         run: |
+          (cd mtls && go vet ./... && go test ./...)
           (cd services && go vet ./... && go test ./...)
           (cd operator && go vet ./... && go test ./...)
       - name: gofmt
-        run: ./scripts/gofmt-check.sh services operator
+        run: ./scripts/gofmt-check.sh mtls services operator
 
   generated:
     runs-on: ubuntu-latest

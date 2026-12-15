@@ -7,6 +7,7 @@ package registry
 
 import (
 	"context"
+	"net/http"
 	"time"
 
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/hub"
@@ -43,9 +44,9 @@ type Syncer interface {
 	Watch(ctx context.Context)
 }
 
-// NewClient builds a Client for the registry at base.
-func NewClient(base string) Client {
-	return regclient.NewClient(base)
+// NewClient builds a Client for the registry at base that dials through hc.
+func NewClient(base string, hc *http.Client) Client {
+	return regclient.NewClient(base, hc)
 }
 
 // NewSyncer builds a Syncer over the given registry client. rec may be nil (no

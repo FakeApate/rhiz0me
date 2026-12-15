@@ -11,6 +11,7 @@ import (
 
 	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
 	"github.com/fakeapate/rhiz0me/operator/internal/factorytest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func TestGetNodeNotFound(t *testing.T) {
@@ -19,7 +20,7 @@ func TestGetNodeNotFound(t *testing.T) {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("nope"))
 		},
 	})
-	_, err := New(addr).GetNode(context.Background(), "x")
+	_, err := New(addr, mtlstest.ID).GetNode(context.Background(), "x")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
@@ -33,7 +34,7 @@ func TestDownloadReassembles(t *testing.T) {
 			return nil
 		},
 	})
-	rc, err := New(addr).DownloadArtifact(context.Background(), "id", factoryv1.ArtifactKind_ARTIFACT_KIND_BINARY)
+	rc, err := New(addr, mtlstest.ID).DownloadArtifact(context.Background(), "id", factoryv1.ArtifactKind_ARTIFACT_KIND_BINARY)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func TestDownloadReassembles(t *testing.T) {
 
 func TestUnreachable(t *testing.T) {
 	// Nothing listening on this addr -> transport failure -> ErrFactoryUnreachable.
-	_, err := New("http://127.0.0.1:1").ListNodes(context.Background())
+	_, err := New("https://127.0.0.1:1", mtlstest.ID).ListNodes(context.Background())
 	if !errors.Is(err, ErrFactoryUnreachable) {
 		t.Fatalf("err = %v, want ErrFactoryUnreachable", err)
 	}
@@ -61,7 +62,7 @@ func TestListJobs(t *testing.T) {
 			}}, nil
 		},
 	})
-	jobs, err := New(addr).ListJobs(context.Background())
+	jobs, err := New(addr, mtlstest.ID).ListJobs(context.Background())
 	if err != nil {
 		t.Fatalf("ListJobs: %v", err)
 	}
@@ -71,7 +72,7 @@ func TestListJobs(t *testing.T) {
 }
 
 func TestListJobsUnreachable(t *testing.T) {
-	_, err := New("http://127.0.0.1:1").ListJobs(context.Background())
+	_, err := New("https://127.0.0.1:1", mtlstest.ID).ListJobs(context.Background())
 	if !errors.Is(err, ErrFactoryUnreachable) {
 		t.Fatalf("err = %v, want ErrFactoryUnreachable", err)
 	}
@@ -85,7 +86,7 @@ func TestMintNodeReturnsIDsAndSendsRequest(t *testing.T) {
 			return &factoryv1.MintNodeResponse{JobId: "j1", NodeId: "n1"}, nil
 		},
 	})
-	job, node, err := New(addr).MintNode(context.Background(),
+	job, node, err := New(addr, mtlstest.ID).MintNode(context.Background(),
 		factoryv1.Profile_PROFILE_UNSPECIFIED, factoryv1.Arch_ARCH_UNSPECIFIED, factoryv1.Platform_PLATFORM_UNSPECIFIED)
 	if err != nil || job != "j1" || node != "n1" {
 		t.Fatalf("job=%q node=%q err=%v", job, node, err)
@@ -101,7 +102,7 @@ func TestMintNodeUnreachable(t *testing.T) {
 			return nil, connect.NewError(connect.CodeUnavailable, errors.New("down"))
 		},
 	})
-	_, _, err := New(addr).MintNode(context.Background(), 0, 0, 0)
+	_, _, err := New(addr, mtlstest.ID).MintNode(context.Background(), 0, 0, 0)
 	if !errors.Is(err, ErrFactoryUnreachable) {
 		t.Fatalf("err = %v, want ErrFactoryUnreachable", err)
 	}
@@ -113,7 +114,7 @@ func TestDeleteNodeSurfacesNotFound(t *testing.T) {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("gone"))
 		},
 	})
-	if err := New(addr).DeleteNode(context.Background(), "x"); !errors.Is(err, ErrNotFound) {
+	if err := New(addr, mtlstest.ID).DeleteNode(context.Background(), "x"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
@@ -126,7 +127,7 @@ func TestDeleteNodeOK(t *testing.T) {
 			return &factoryv1.DeleteNodeResponse{}, nil
 		},
 	})
-	if err := New(addr).DeleteNode(context.Background(), "n9"); err != nil || id != "n9" {
+	if err := New(addr, mtlstest.ID).DeleteNode(context.Background(), "n9"); err != nil || id != "n9" {
 		t.Fatalf("err=%v id=%q", err, id)
 	}
 }
@@ -141,7 +142,7 @@ func TestWatchJobMapsFramesAndClosesOnCleanEnd(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	ch, wait, err := New(addr).WatchJob(ctx, "j")
+	ch, wait, err := New(addr, mtlstest.ID).WatchJob(ctx, "j")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +172,7 @@ func TestWatchJobCtxCancelClosesChannel(t *testing.T) {
 	t.Cleanup(func() { close(release) }) // LIFO: runs before the server's Close
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ch, wait, err := New(addr).WatchJob(ctx, "j")
+	ch, wait, err := New(addr, mtlstest.ID).WatchJob(ctx, "j")
 	if err != nil {
 		t.Fatal(err)
 	}

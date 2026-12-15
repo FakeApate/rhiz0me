@@ -27,8 +27,8 @@ flowchart TB
     N2["Node"]
   end
 
-  OI -->|"Connect, plaintext over a private network"| F
-  OI -->|"Connect, plaintext over a private network"| M
+  OI -->|"Connect over pinned mTLS"| F
+  OI -->|"Connect over pinned mTLS"| M
   F -->|SQL| PG
   M -->|SQL| PG
   F -->|"write-only"| V
@@ -38,11 +38,10 @@ flowchart TB
   TC -->|"JSON over Tor"| N2
 ```
 
-**Motivation.** One trust boundary: the private network that carries the operator seam. The
-operator, Factory, Monitor, and Tor client are co-located or privately reachable, so the Connect
-seams carry no transport authentication. A remote operator reaches the trusted host through a
-WireGuard tunnel (ADR 0007); that transport is deferred and is not part of the current compose
-stack.
+**Motivation.** The operator seam is authenticated at the application layer: every connection to
+the `Factory` and `Monitor` is TLS 1.3 with a client key both sides pin (ADR 0009). The machine
+layer, a WireGuard tunnel for a remote operator (ADR 0007), is deferred and is not part of the
+current compose stack.
 
 **Mapping of building blocks to infrastructure.**
 
@@ -69,8 +68,16 @@ The operator binary runs outside the stack, on the operator machine or the trust
 for that reason.
 
 Named volumes carry the state: `db-data` (Postgres), `tor-data` (Tor state), `vault` (Tor
-client-auth credentials, shared builder -> tor-client), and `factory-artifacts` (minted node
-folders).
+client-auth credentials, shared builder -> tor-client), `factory-artifacts` (minted node
+folders and operator binaries), and four key volumes (ADR 0009): `factory-key` (builder only),
+`monitor-key` (monitor only), `factory-pub` (builder writes `factory.pub` and `operators`, monitor
+mounts read-only), and `monitor-pub` (monitor writes `monitor.pub`, builder mounts read-only).
+Each private key is mounted only into its owner.
+
+An operator is minted against the running stack with `just mint-operator <name> [arch]`, which
+execs `registry operators mint` in the `builder` container and copies
+`operatorctl-<name>-linux-<arch>` and its `.sha256` to the repo root. The builder image carries
+the Go toolchain and operator sources so the mint builds offline.
 
 Images are minimal. The `monitor` and `rhiz0me-migrate` images use `distroless/static`; the `builder`
 runs as the non-root `app` user and carries the Rust toolchain, `credgen`, and `registry`, because

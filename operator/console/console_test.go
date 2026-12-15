@@ -13,6 +13,7 @@ import (
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func node(id string, r monitorv1.Reachability) *monitorv1.Node {
@@ -52,7 +53,7 @@ func TestCoreSeedsAndAppliesSamples(t *testing.T) {
 			return ctx.Err()
 		},
 	})
-	core := New(client.NewMonitor(addr))
+	core := New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)
@@ -81,7 +82,7 @@ func TestCoreReconnectsAndReseeds(t *testing.T) {
 			return ctx.Err()
 		},
 	})
-	core := New(client.NewMonitor(addr), WithRetryBackoff(time.Millisecond))
+	core := New(client.NewMonitor(addr, mtlstest.ID), WithRetryBackoff(time.Millisecond))
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go core.Run(ctx)

@@ -32,7 +32,7 @@ func startFake(t *testing.T, f fakeFactory) *client {
 	mux.Handle(path, h)
 	ts := httptest.NewServer(mux)
 	t.Cleanup(ts.Close)
-	return NewClient(ts.URL)
+	return NewClient(ts.URL, http.DefaultClient)
 }
 
 func TestRegistryClientListJobs(t *testing.T) {

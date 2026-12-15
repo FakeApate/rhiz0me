@@ -5,13 +5,13 @@ package monitortest
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"connectrpc.com/connect"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/gen/monitor/v1/monitorv1connect"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 type Fake struct {
@@ -132,13 +132,11 @@ func (f *Fake) GetSysInfo(ctx context.Context, r *connect.Request[monitorv1.GetS
 	return connect.NewResponse(m), nil
 }
 
-// Start mounts f on an httptest server and returns its base URL.
+// Start mounts f on a pinned-mTLS test server (see mtlstest.ID) and returns its https base URL.
 func Start(t *testing.T, f *Fake) string {
 	t.Helper()
 	mux := http.NewServeMux()
 	path, h := monitorv1connect.NewMonitorServiceHandler(f)
 	mux.Handle(path, h)
-	ts := httptest.NewServer(mux)
-	t.Cleanup(ts.Close)
-	return ts.URL
+	return mtlstest.Start(t, mux)
 }

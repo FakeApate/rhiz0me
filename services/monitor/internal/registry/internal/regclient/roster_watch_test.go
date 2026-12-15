@@ -2,6 +2,7 @@ package regclient
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func TestWatchOnceAppliesAddedEvent(t *testing.T) {
 	store := openTestStore(t)
 	rosterHub := hub.NewRosterHub()
 	sub := rosterHub.Subscribe()
-	sy := NewSyncer(store, NewClient(url), nil, rosterHub, time.Hour, func(string, ...any) {})
+	sy := NewSyncer(store, NewClient(url, http.DefaultClient), nil, rosterHub, time.Hour, func(string, ...any) {})
 	ctx := context.Background()
 
 	if err := sy.watchOnce(ctx); err != nil {
@@ -51,7 +52,7 @@ func TestWatchOnceAppliesRevokeEvent(t *testing.T) {
 	recorder := hub.NewRecorder(store, nil, func(string, ...any) {})
 	rosterHub := hub.NewRosterHub()
 	sub := rosterHub.Subscribe()
-	sy := NewSyncer(store, NewClient(url), recorder, rosterHub, time.Hour, func(string, ...any) {})
+	sy := NewSyncer(store, NewClient(url, http.DefaultClient), recorder, rosterHub, time.Hour, func(string, ...any) {})
 	ctx := context.Background()
 
 	// Seed the node active so the pushed revoke is a real active->revoked transition.
@@ -81,7 +82,7 @@ func TestWatchOnceAppliesRevokeEvent(t *testing.T) {
 // against a factory that does not serve WatchNodes, leaving the periodic reconcile alone.
 func TestWatchStopsOnUnimplemented(t *testing.T) {
 	url := newWatchServer(t, factoryv1connect.UnimplementedFactoryServiceHandler{})
-	sy := NewSyncer(openTestStore(t), NewClient(url), nil, nil, time.Hour, func(string, ...any) {})
+	sy := NewSyncer(openTestStore(t), NewClient(url, http.DefaultClient), nil, nil, time.Hour, func(string, ...any) {})
 
 	done := make(chan struct{})
 	go func() { sy.Watch(context.Background()); close(done) }()
@@ -96,7 +97,7 @@ func TestWatchStopsOnUnimplemented(t *testing.T) {
 // cancelled while a stream is held open.
 func TestWatchStopsOnContextCancel(t *testing.T) {
 	url := newWatchServer(t, &watchHandler{block: make(chan struct{})})
-	sy := NewSyncer(openTestStore(t), NewClient(url), nil, nil, time.Hour, func(string, ...any) {})
+	sy := NewSyncer(openTestStore(t), NewClient(url, http.DefaultClient), nil, nil, time.Hour, func(string, ...any) {})
 	ctx, cancel := context.WithCancel(context.Background())
 
 	done := make(chan struct{})

@@ -33,6 +33,17 @@ before it ships. Tor client authorization restricts discovery to the holder of t
 credential, so a node stays hidden from anyone else. See
 [decentralized access via Tor v3 onion services](../decisions/0001-decentralized-access-via-tor-onion-services.md).
 
+## Operator mTLS
+
+Every `Factory` and `Monitor` listener requires TLS 1.3 and a client certificate, and peers are
+verified by Ed25519 public key only; certificate fields are ignored. A `Factory`-minted
+`operatorctl` embeds its private key and both service public keys. Keys are files: `factory.key`
+and `monitor.key` are generated on first start and read only by their owner, public keys sit in
+the `factory-pub` and `monitor-pub` volumes, and the `operators` list holds `<name> <base64 key>`
+lines read on every handshake. Revoking removes a line, and live connections close within 5
+seconds. There is no plaintext mode. See
+[operator mTLS](../decisions/0009-operator-mtls-with-minted-identity.md).
+
 ## Transport split
 
 The service-to-service seams use Connect with typed protobuf contracts. The `Monitor`-to-`Node`

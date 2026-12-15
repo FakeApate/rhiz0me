@@ -2,10 +2,29 @@ package client
 
 import (
 	"context"
+	"crypto/ed25519"
+	"net/http"
 	"time"
 
 	"connectrpc.com/connect"
+
+	"github.com/fakeapate/rhiz0me/mtls"
+	"github.com/fakeapate/rhiz0me/operator/internal/identity"
 )
+
+// httpClient dials over pinned mTLS: it presents id's key and accepts only the server key pin.
+// A key that cannot form a certificate yields a client whose every call fails with that error.
+func httpClient(id identity.Identity, serverName string, pin ed25519.PublicKey) *http.Client {
+	cfg, err := mtls.ClientConfig(id.Key, serverName, func() (ed25519.PublicKey, error) { return pin, nil })
+	if err != nil {
+		return &http.Client{Transport: failTransport{err}}
+	}
+	return mtls.HTTPClient(cfg)
+}
+
+type failTransport struct{ err error }
+
+func (f failTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, f.err }
 
 // clientOptions tune a factory or monitor client. The zero defaults preserve the
 // operator's prior behaviour (64-frame stream buffer, no unary timeout).

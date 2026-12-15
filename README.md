@@ -34,8 +34,13 @@ just bootstrap            # dev keys + deploy/.env
 just check                # headless build, tests, linters, generated-code checks
 just build-operator-cli   # ./operatorctl at the repo root
 just stack-up             # build and run the compose stack (first build is heavy)
-go -C operator run .     # or: ./operatorctl with no arguments opens the terminal UI
+just mint-operator me     # ./operatorctl-me-linux-amd64, the only client the services accept
+./operatorctl-me-linux-amd64   # no arguments opens the terminal UI
 ```
+
+The services accept only operators minted by the `Factory` (pinned mTLS, ADR 0009). A plain
+`just build-operator-cli` binary carries no identity and cannot connect. Revoke a minted operator
+with `podman exec builder registry operators revoke <name>`.
 
 `just bootstrap` writes only gitignored material: `node/keys/` and `deploy/.env`. It never
 overwrites an existing key.
@@ -95,9 +100,9 @@ and the building block view:
 
 | Seam | Protocol | Contract |
 |------|----------|----------|
-| `Operator` to `Factory` | Connect over HTTP, plaintext on a trusted network | [`contracts/proto/factory/v1`](contracts/proto/factory/v1/factory.proto) (`factory.v1`) |
-| `Operator` to `Monitor` | Connect over HTTP, plaintext on a trusted network | [`contracts/proto/monitor/v1`](contracts/proto/monitor/v1/monitor.proto) (`monitor.v1`) |
-| `Monitor` to `Factory` | Connect over HTTP, co-located | `factory.v1` |
+| `Operator` to `Factory` | Connect over mTLS (TLS 1.3, pinned Ed25519 keys) | [`contracts/proto/factory/v1`](contracts/proto/factory/v1/factory.proto) (`factory.v1`) |
+| `Operator` to `Monitor` | Connect over mTLS (TLS 1.3, pinned Ed25519 keys) | [`contracts/proto/monitor/v1`](contracts/proto/monitor/v1/monitor.proto) (`monitor.v1`) |
+| `Monitor` to `Factory` | Connect over mTLS (TLS 1.3, pinned Ed25519 keys) | `factory.v1` |
 | `Monitor` to `Node` | JSON over Tor | [`contracts/node-protocol/messages.schema.json`](contracts/node-protocol/messages.schema.json) |
 | Services to `Datastore` | SQL (Postgres or SQLite) | [`db/`](db/) and embedded SQLite migrations |
 

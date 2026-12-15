@@ -15,6 +15,7 @@ import (
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/console"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 // runAll runs cmd through runAllCmds and fails when a fetch is still in flight, so a
@@ -103,7 +104,7 @@ func newInfoApp(t *testing.T, env *infoEnv, events []*monitorv1.Event, ids ...st
 			return ctx.Err()
 		},
 	})
-	core := console.New(client.NewMonitor(addr))
+	core := console.New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go core.Run(ctx)

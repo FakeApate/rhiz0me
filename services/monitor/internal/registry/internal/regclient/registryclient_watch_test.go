@@ -57,7 +57,7 @@ func TestWatchNodesConsumerMapsEvents(t *testing.T) {
 		{Kind: factoryv1.NodeEvent_KIND_UPDATED, Record: nodeRecordToProto(rec("b", "bbbb.onion", "revoked"))},
 	}})
 
-	ch, wait, err := NewClient(url).WatchNodes(context.Background())
+	ch, wait, err := NewClient(url, http.DefaultClient).WatchNodes(context.Background())
 	if err != nil {
 		t.Fatalf("WatchNodes: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestWatchNodesConsumerUnimplemented(t *testing.T) {
 	// The bare Unimplemented handler returns Unimplemented for every RPC.
 	url := newWatchServer(t, factoryv1connect.UnimplementedFactoryServiceHandler{})
 
-	ch, wait, err := NewClient(url).WatchNodes(context.Background())
+	ch, wait, err := NewClient(url, http.DefaultClient).WatchNodes(context.Background())
 	// The code may surface on the call or on the terminal error; accept either.
 	if err == nil {
 		for range ch {
@@ -112,7 +112,7 @@ func TestWatchNodesConsumerStopsOnContextCancel(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		ch, wait, err := NewClient(url).WatchNodes(ctx)
+		ch, wait, err := NewClient(url, http.DefaultClient).WatchNodes(ctx)
 		if err != nil {
 			return // cancelled before the stream opened
 		}

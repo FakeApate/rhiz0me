@@ -25,3 +25,6 @@ INSERT INTO audit (ts, node_id, action, detail) VALUES ($1, $2, $3, $4);
 -- name: ListAudit :many
 SELECT ts, node_id, action, detail
 FROM audit WHERE node_id = $1 ORDER BY id ASC;
+
+-- name: InsertOperatorAudit :exec
+INSERT INTO audit (ts, operator, action, detail) VALUES ($1, $2, $3, $4);

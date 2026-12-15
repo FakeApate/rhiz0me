@@ -5,13 +5,13 @@ package factorytest
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"connectrpc.com/connect"
 
 	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
 	"github.com/fakeapate/rhiz0me/gen/factory/v1/factoryv1connect"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 type Fake struct {
@@ -94,13 +94,11 @@ func (f *Fake) ListJobs(ctx context.Context, r *connect.Request[factoryv1.ListJo
 	return connect.NewResponse(m), nil
 }
 
-// Start mounts f on an httptest server and returns its base URL.
+// Start mounts f on a pinned-mTLS test server (see mtlstest.ID) and returns its https base URL.
 func Start(t *testing.T, f *Fake) string {
 	t.Helper()
 	mux := http.NewServeMux()
 	path, h := factoryv1connect.NewFactoryServiceHandler(f)
 	mux.Handle(path, h)
-	ts := httptest.NewServer(mux)
-	t.Cleanup(ts.Close)
-	return ts.URL
+	return mtlstest.Start(t, mux)
 }

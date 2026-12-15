@@ -2,15 +2,24 @@
 
 The operator is one binary: the `operatorctl` CLI when given any argument, and a Bubble Tea v2
 terminal UI when given none (`operatorctl monitor watch` on a terminal opens it too). Both talk to the `Factory` over
-`factory.v1` and to the `Monitor` over `monitor.v1`, plaintext Connect inside the trusted private network.
+`factory.v1` and to the `Monitor` over `monitor.v1`, over mTLS with pinned Ed25519 keys. The binary is minted by `registry operators mint`,
+which embeds its identity and the service keys; a plain `go build` carries no identity and every command fails.
 
-The TUI is a console for one estate: a node list with per-node state, and per node the Ports,
-Inventory, Sysinfo, Health and Events tabs. Keys: `enter` opens a node, `esc` goes back, `tab`, `shift+tab` and `1`-`5` switch tabs, `/`
-filters, `m` mints a node, `b` lists builds, `E` opens the event log (`o` jumps to an event's
-node), `d` downloads the node, `c` copies its onion address, `R` revokes it, `?` lists every key,
-`q` quits. On the Ports and Inventory tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one
-change, `U` undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory.
-The CLI exposes the same operations for
+The TUI is a console for one estate, laid out as workspace tabs: Dashboard (a node list with
+per-node state, and per node the Ports, Inventory, Sysinfo, Health and Events sub-tabs), Events,
+Builds, and one tab per opened build, which keeps following its log while hidden. Keys: `tab` and
+`shift+tab` cycle the tabs, `ctrl+w` closes a build tab once its log is no longer followed, `E` and
+`b` jump to the Events and Builds tabs from anywhere (`b` reloads the list), `m` mints a node from
+anywhere and opens its build tab. `enter`, `→` and `l` open a node's detail, `esc`, `q`, `←` and
+`h` go back (on a build tab `esc` and `q` close it), `[`, `]` and `1`-`5` switch the detail's
+sub-tabs, `ctrl+d` and `ctrl+u` page by half a screen, `ctrl+f` and `ctrl+b` by a whole one,
+`shift+←` and `shift+→` scroll a pane sideways, `/` filters, `r` on Builds reloads the list,
+`o` on Events jumps to an event's node, `enter` on a succeeded build tab opens its node. On the Dashboard `d` downloads the
+node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits. On the
+Ports and Inventory sub-tabs `a` adds, `e` edits a port, `x` removes, `u` undoes one change, `U`
+undoes all and `p` pushes the staged edits; `r` fetches live Sysinfo and Inventory.
+The mouse works too: click a tab to focus it (middle click closes a build tab), click a row to
+select it, and scroll the wheel over a pane. The CLI exposes the same operations for
 scripts and remote shells.
 
 ## Configuration
@@ -24,8 +33,8 @@ applies on the next launch, since the live clients are built once at startup.
 
 | Key (file) | Env | Default | Meaning |
 |---|---|---|---|
-| `factory_addr` | `RHIZ0ME_FACTORY_ADDR` | `http://127.0.0.1:8080` | `Factory` Connect address |
-| `monitor_addr` | `RHIZ0ME_MONITOR_ADDR` | `http://127.0.0.1:8090` | `Monitor` Connect address |
+| `factory_addr` | `RHIZ0ME_FACTORY_ADDR` | `https://127.0.0.1:8080` | `Factory` Connect address (minted default) |
+| `monitor_addr` | `RHIZ0ME_MONITOR_ADDR` | `https://127.0.0.1:8090` | `Monitor` Connect address (minted default) |
 | `rpc_timeout` | `RHIZ0ME_RPC_TIMEOUT` | `0s` (none) | deadline on unary RPCs; live streams are exempt |
 | `retry_backoff` | `RHIZ0ME_RETRY_BACKOFF` | `2s` | delay between live-stream reconnect attempts |
 | `stream_buffer` | `RHIZ0ME_STREAM_BUFFER` | `64` | server-stream delivery channel capacity |

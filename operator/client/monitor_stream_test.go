@@ -10,6 +10,7 @@ import (
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func TestWatchTelemetryChannel(t *testing.T) {
@@ -23,7 +24,7 @@ func TestWatchTelemetryChannel(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	ch, _, err := NewMonitor(addr).WatchTelemetry(ctx)
+	ch, _, err := NewMonitor(addr, mtlstest.ID).WatchTelemetry(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestWatchEventsChannel(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	ch, _, err := NewMonitor(addr).WatchEvents(ctx)
+	ch, _, err := NewMonitor(addr, mtlstest.ID).WatchEvents(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +68,7 @@ func TestWatchRosterDeliversFramesThenSurfacesStreamError(t *testing.T) {
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	ch, wait, err := NewMonitor(addr).WatchRoster(ctx)
+	ch, wait, err := NewMonitor(addr, mtlstest.ID).WatchRoster(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +91,7 @@ func TestWatchRosterUnimplementedIsFatal(t *testing.T) {
 	addr := monitortest.Start(t, &monitortest.Fake{}) // WatchRosterFn unset -> Unimplemented
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	ch, wait, err := NewMonitor(addr).WatchRoster(ctx)
+	ch, wait, err := NewMonitor(addr, mtlstest.ID).WatchRoster(ctx)
 	if err != nil {
 		if !StreamFatal(err) {
 			t.Fatalf("open err = %v, want fatal", err)

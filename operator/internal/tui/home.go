@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/key"
@@ -23,7 +24,6 @@ const sideBySideMinWidth = 100
 const listPaneWidth = 45
 
 var (
-	paneStyle   = lipgloss.NewStyle().Border(lipgloss.RoundedBorder())
 	listColumns = []table.Column{
 		{Title: "", Width: 1},
 		{Title: "ID", Width: 8},
@@ -33,27 +33,54 @@ var (
 	}
 )
 
+// pane is which dashboard pane has the keys.
+type pane int
+
+const (
+	paneList pane = iota
+	paneDetail
+)
+
 // homeModel is the home screen: the node list and the selected node's detail.
 type homeModel struct {
-	snap       console.Snapshot
-	nodes      []console.NodeView // sorted and filtered, one per list row
-	selected   string
-	list       table.Model
-	filter     textinput.Model
-	filtering  bool
-	detailOpen bool // the detail has the keys; below sideBySideMinWidth it also replaces the list
-	detail     detailModel
-	width      int
-	height     int
+	snap      console.Snapshot
+	nodes     []console.NodeView // sorted and filtered, one per list row
+	selected  string
+	list      table.Model
+	filter    textinput.Model
+	filtering bool
+	focus     pane // below sideBySideMinWidth the detail pane also replaces the list
+	detail    detailModel
+	width     int
+	height    int
 }
 
 func newHome() homeModel {
 	f := textinput.New()
 	f.Prompt = "/"
-	return homeModel{
-		list:   table.New(table.WithColumns(listColumns), table.WithFocused(true), table.WithKeyMap(tableKeys())),
+	h := homeModel{
+		list:   table.New(table.WithColumns(listColumns), table.WithKeyMap(tableKeys())),
 		filter: f,
 		detail: newDetail(),
+	}
+	h.setFocus(paneList)
+	return h
+}
+
+// setFocus gives the keys to p and lights only its table's selected row.
+func (h *homeModel) setFocus(p pane) {
+	h.focus = p
+	h.paintRows(h.list.Cursor())
+	for _, t := range []struct {
+		m  *table.Model
+		on bool
+	}{{&h.list, p == paneList}, {&h.detail.table, p == paneDetail}} {
+		if t.on {
+			t.m.Focus()
+		} else {
+			t.m.Blur()
+		}
+		t.m.SetStyles(tableStyles(t.on))
 	}
 }
 
@@ -61,7 +88,7 @@ func (h homeModel) wide() bool { return h.width >= sideBySideMinWidth }
 
 // focusID is the node the core should keep fresh: the one whose detail is on screen.
 func (h homeModel) focusID() string {
-	if h.wide() || h.detailOpen {
+	if h.wide() || h.focus == paneDetail {
 		return h.selected
 	}
 	return ""
@@ -73,7 +100,7 @@ func (h *homeModel) setSnapshot(snap console.Snapshot) (notice string, gone bool
 	was := h.selected
 	h.snap = snap
 	if gone = was != "" && h.node() == nil; gone {
-		h.detailOpen = false
+		h.setFocus(paneList)
 		if h.detail.stage != nil && h.detail.stage.count() > 0 {
 			notice = fmt.Sprintf("node %s removed, staged edits dropped", was)
 		}
@@ -89,18 +116,31 @@ func (h *homeModel) applyFilter() {
 		ns = filterNodes(ns, q)
 	}
 	h.nodes = ns
-	now := time.Now()
-	rows := make([]table.Row, len(ns))
 	cursor := 0
 	for i, n := range ns {
-		rows[i] = styleRow(n, nodeRowAt(n, now))
 		if n.ID == h.selected {
 			cursor = i
 		}
 	}
-	h.list.SetRows(rows)
+	h.paintRows(cursor)
 	h.list.SetCursor(cursor)
 	h.syncSelected()
+}
+
+// paintRows sets the list rows. The selected row of the focused list re-opens the
+// selection style after the dot, whose colour reset would otherwise end it.
+func (h *homeModel) paintRows(cursor int) {
+	now := time.Now()
+	sel := tableStyles(true).Selected.Render("x")
+	open := sel[:strings.Index(sel, "x")]
+	rows := make([]table.Row, len(h.nodes))
+	for i, n := range h.nodes {
+		rows[i] = styleRow(n, nodeRowAt(n, now))
+		if i == cursor && h.focus == paneList && n.Lifecycle != lifecycleRevoked {
+			rows[i][0] += open
+		}
+	}
+	h.list.SetRows(rows)
 }
 
 // syncSelected reads the selection from the list cursor and points the detail at it.
@@ -109,6 +149,7 @@ func (h *homeModel) syncSelected() {
 	if c := h.list.Cursor(); c >= 0 && c < len(h.nodes) {
 		h.selected = h.nodes[c].ID
 	}
+	h.paintRows(h.list.Cursor())
 	h.detail.setNode(h.node(), h.snap.Events)
 }
 
@@ -122,18 +163,23 @@ func (h homeModel) node() *console.NodeView {
 	return nil
 }
 
-// styleRow colors a list row: red for unreachable, faint for revoked.
+// styleRow colors the status dot only: a table wraps the whole row in the selected
+// style, and a coloured cell would reset it. Revoked rows go faint throughout.
 func styleRow(n console.NodeView, cells []string) table.Row {
-	st := errStyle
-	switch {
-	case n.Lifecycle == lifecycleRevoked:
-		st = faintStyle
-	case n.Reachability != "unreachable":
+	if n.Lifecycle == lifecycleRevoked {
+		for i := range cells {
+			cells[i] = faintStyle.Render(cells[i])
+		}
 		return cells
 	}
-	for i := range cells {
-		cells[i] = st.Render(cells[i])
+	st := faintStyle
+	switch n.Reachability {
+	case "unreachable":
+		st = errStyle
+	case "reachable":
+		st = okStyle
 	}
+	cells[0] = st.Render(cells[0])
 	return cells
 }
 
@@ -151,7 +197,7 @@ func (h *homeModel) resize(w, ht int) {
 func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 	if h.filtering {
 		switch {
-		case key.Matches(msg, k.Back):
+		case msg.String() == "esc": // not Back: q must stay typeable
 			h.filter.Reset()
 		case key.Matches(msg, k.Open):
 		default:
@@ -167,9 +213,9 @@ func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 	}
 	var cmd tea.Cmd
 	switch {
-	case key.Matches(msg, k.NextTab):
+	case key.Matches(msg, k.NextSub):
 		h.detail.setTab((h.detail.tab + 1) % tabCount)
-	case key.Matches(msg, k.PrevTab):
+	case key.Matches(msg, k.PrevSub):
 		h.detail.setTab((h.detail.tab + tabCount - 1) % tabCount)
 	case key.Matches(msg, k.JumpTab):
 		h.detail.setTab(tab(msg.String()[0] - '1'))
@@ -177,13 +223,16 @@ func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 		if h.detail.paneOpen {
 			h.detail.paneOpen = false
 			h.detail.refresh()
-		} else if h.detailOpen {
-			h.detailOpen = false
+		} else if h.focus == paneDetail {
+			h.setFocus(paneList)
 		} else if h.filter.Value() != "" {
 			h.filter.Reset()
 			h.applyFilter()
 		}
-	case h.detailOpen:
+	case key.Matches(msg, k.FocusLeft) && h.focus == paneDetail:
+		h.setFocus(paneList)
+	case key.Matches(msg, k.FocusLeft): // the list is the leftmost pane
+	case h.focus == paneDetail:
 		var handled bool
 		if cmd, handled = h.detail.infoKey(msg); handled {
 			break
@@ -195,8 +244,10 @@ func (h *homeModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 				h.detail.table, cmd = h.detail.table.Update(msg)
 			}
 		}
-	case key.Matches(msg, k.Open):
-		h.detailOpen = h.selected != ""
+	case key.Matches(msg, k.Open), key.Matches(msg, k.FocusRight):
+		if h.selected != "" {
+			h.setFocus(paneDetail)
+		}
 	case key.Matches(msg, k.Filter):
 		if n := h.detail.stagedCount(); n > 0 { // filtering can move the selection
 			return confirm(fmt.Sprintf("discard %d unsent changes?", n), func() tea.Msg { return replayKeyMsg{key: msg} })
@@ -243,15 +294,18 @@ func (h *homeModel) selectNode(id string) bool {
 	h.filter.Blur()
 	h.selected = id
 	h.applyFilter()
-	h.detailOpen = h.selected == id
-	return h.detailOpen
+	if h.selected != id {
+		return false
+	}
+	h.setFocus(paneDetail)
+	return true
 }
 
 func (h homeModel) view() string {
 	switch {
 	case h.wide():
 		return lipgloss.JoinHorizontal(lipgloss.Top, h.listView(), h.detailView())
-	case h.detailOpen:
+	case h.focus == paneDetail:
 		return h.detailView()
 	}
 	return h.listView()
@@ -266,11 +320,19 @@ func (h homeModel) listView() string {
 	if !h.snap.Connected && h.snap.LastError != "" {
 		title += " (stale)"
 	}
+	focused := h.focus == paneList
 	head := titleStyle.Render(title)
+	if focused {
+		head = focusStyle.Render(title)
+	}
 	if h.filtering || h.filter.Value() != "" {
 		head += "  " + h.filter.View()
 	}
-	return pane(w, h.height, head+"\n"+h.list.View())
+	body := h.list.View()
+	if len(h.snap.Nodes) == 0 {
+		body = faintStyle.Render("no nodes yet, press m to mint one")
+	}
+	return framePane(w, h.height, focused, head+"\n"+body)
 }
 
 func (h homeModel) detailView() string {
@@ -278,13 +340,13 @@ func (h homeModel) detailView() string {
 	if h.wide() {
 		w -= listPaneWidth
 	}
-	return pane(w, h.height, h.detail.view())
+	return framePane(w, h.height, h.focus == paneDetail, h.detail.view(h.focus == paneDetail))
 }
 
-// pane boxes content in a w by h border, cutting lines that do not fit instead of
+// framePane boxes content in a w by h border, cutting lines that do not fit instead of
 // wrapping them.
-func pane(w, h int, content string) string {
-	return paneStyle.Width(w).Height(h).Render(lipgloss.NewStyle().MaxWidth(max(w-2, 1)).Render(content))
+func framePane(w, h int, focused bool, content string) string {
+	return paneBorder(focused).Width(w).Height(h).Render(lipgloss.NewStyle().MaxWidth(max(w-2, 1)).Render(content))
 }
 
 type tab int
@@ -328,7 +390,7 @@ type detailModel struct {
 
 func newDetail() detailModel {
 	return detailModel{
-		table: table.New(table.WithFocused(true), table.WithKeyMap(tableKeys())),
+		table: table.New(table.WithKeyMap(tableKeys())),
 		spin:  spinner.New(spinner.WithSpinner(spinner.Dot)),
 		pane:  newPane(),
 	}
@@ -443,12 +505,16 @@ func fitColumns(w int, cols []table.Column) []table.Column {
 	return cols
 }
 
-func (d detailModel) view() string {
+func (d detailModel) view(focused bool) string {
 	if d.node == nil {
 		return faintStyle.Render("no node selected")
 	}
 	n := *d.node
-	head := titleStyle.Render(shortID(n.ID)) + "  " + n.Reachability
+	title := titleStyle
+	if focused {
+		title = focusStyle
+	}
+	head := title.Render(shortID(n.ID)) + "  " + n.Reachability
 	if n.Reachability == "reachable" {
 		head += fmt.Sprintf("  %d ms", n.RTTMs)
 	}

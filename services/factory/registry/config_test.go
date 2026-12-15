@@ -4,7 +4,7 @@ import "testing"
 
 func TestLoadConfigDefaults(t *testing.T) {
 	// Clear every RHIZ0ME_* var so we observe the built-in defaults.
-	for _, k := range []string{"RHIZ0ME_DB", "RHIZ0ME_DATA", "RHIZ0ME_AUTHDIR", "RHIZ0ME_CREDGEN", "RHIZ0ME_CARGO", "RHIZ0ME_ADDR"} {
+	for _, k := range []string{"RHIZ0ME_DB", "RHIZ0ME_DATA", "RHIZ0ME_AUTHDIR", "RHIZ0ME_CREDGEN", "RHIZ0ME_CARGO", "RHIZ0ME_ADDR", "RHIZ0ME_KEY", "RHIZ0ME_PUBDIR", "RHIZ0ME_MONITOR_PUB"} {
 		t.Setenv(k, "")
 	}
 	cfg := LoadConfig()
@@ -25,6 +25,12 @@ func TestLoadConfigDefaults(t *testing.T) {
 	}
 	if cfg.Cargo != "" {
 		t.Errorf("Cargo = %q, want empty (no default)", cfg.Cargo)
+	}
+	if cfg.KeyPath != "/factory-key/factory.key" || cfg.PubDir != "/factory-pub" || cfg.MonitorPub != "/monitor-pub/monitor.pub" {
+		t.Errorf("mtls defaults wrong: %+v", cfg)
+	}
+	if got := operatorsPath(cfg); got != "/factory-pub/operators" {
+		t.Errorf("operatorsPath = %q", got)
 	}
 }
 

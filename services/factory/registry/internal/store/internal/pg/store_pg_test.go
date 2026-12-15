@@ -160,3 +160,27 @@ func TestPGConcurrentWritesUniqueSeq(t *testing.T) {
 		seen[r.Seq] = r.ID
 	}
 }
+
+func TestPGAuditOperatorRecordsRow(t *testing.T) {
+	s := openTestPG(t)
+	ctx := context.Background()
+	mustCreatePG(t, s, "a")
+	if err := s.AuditOperator(ctx, "alice", "operator_minted", "pin"); err != nil {
+		t.Fatal(err)
+	}
+	var nodeNull bool
+	var operator, action, detail string
+	err := s.pool.QueryRow(ctx,
+		"SELECT node_id IS NULL, operator, action, detail FROM audit WHERE operator IS NOT NULL").
+		Scan(&nodeNull, &operator, &action, &detail)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !nodeNull || operator != "alice" || action != "operator_minted" || detail != "pin" {
+		t.Fatalf("row = %v %q %q %q", nodeNull, operator, action, detail)
+	}
+	e, err := s.Audit(ctx, "a")
+	if err != nil || len(e) != 1 || e[0].Action != "created" {
+		t.Fatalf("node audit = %+v, %v; want only created", e, err)
+	}
+}

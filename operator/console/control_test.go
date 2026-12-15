@@ -9,6 +9,7 @@ import (
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func TestCorePushConfigUpdatesModel(t *testing.T) {
@@ -24,7 +25,7 @@ func TestCorePushConfigUpdatesModel(t *testing.T) {
 			}}, nil
 		},
 	})
-	core := New(client.NewMonitor(addr))
+	core := New(client.NewMonitor(addr, mtlstest.ID))
 	core.nodes["n1"] = NodeView{ID: "n1"} // PushConfig refreshes only roster nodes
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

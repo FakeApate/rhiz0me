@@ -7,9 +7,10 @@ CREATE TABLE nodes (
 );
 
 CREATE TABLE audit (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts      TEXT NOT NULL,
-    node_id TEXT NOT NULL,
-    action  TEXT NOT NULL,
-    detail  TEXT NOT NULL DEFAULT ''
+    id       INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts       TEXT NOT NULL,
+    node_id  TEXT,
+    operator TEXT,
+    action   TEXT NOT NULL,
+    detail   TEXT NOT NULL DEFAULT ''
 );

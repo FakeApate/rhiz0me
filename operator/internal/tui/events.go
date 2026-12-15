@@ -20,9 +20,6 @@ type openNodeMsg struct {
 	force bool
 }
 
-// leaveEventsMsg returns to the home screen.
-type leaveEventsMsg struct{}
-
 // eventsModel is the events screen: every event the core holds, newest first.
 type eventsModel struct {
 	all       []console.EventView
@@ -115,7 +112,7 @@ func (e eventsModel) selected() (console.EventView, bool) {
 func (e *eventsModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 	if e.filtering {
 		switch {
-		case key.Matches(msg, k.Back):
+		case msg.String() == "esc": // not Back: q must stay typeable
 			e.filter.Reset()
 		case key.Matches(msg, k.Open):
 		default:
@@ -138,8 +135,6 @@ func (e *eventsModel) update(msg tea.KeyPressMsg, k keyMap) tea.Cmd {
 		case e.filter.Value() != "":
 			e.filter.Reset()
 			e.rebuild()
-		default:
-			return func() tea.Msg { return leaveEventsMsg{} }
 		}
 	case key.Matches(msg, k.Filter):
 		e.filtering = true
@@ -188,7 +183,7 @@ func (e eventsModel) view() string {
 	if e.paneOpen {
 		body += "\n" + faintStyle.Render("event "+strconv.FormatInt(e.paneID, 10)+" data (esc closes)") + "\n" + e.pane.View()
 	}
-	return pane(e.width, e.height, head+"\n"+body)
+	return framePane(e.width, e.height, true, head+"\n"+body)
 }
 
 // clock is the local time of an RFC 3339 timestamp, "-" when it does not parse.

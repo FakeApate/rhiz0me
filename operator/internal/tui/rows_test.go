@@ -2,9 +2,11 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/table"
 	"github.com/fakeapate/rhiz0me/operator/console"
 )
 
@@ -54,5 +56,39 @@ func TestNodeRow(t *testing.T) {
 	}
 	if g := glyph(console.NodeView{Lifecycle: "active"}); g != "?" {
 		t.Fatalf("unknown glyph %q", g)
+	}
+}
+
+func TestStyleRowColorsOnlyDot(t *testing.T) {
+	cells := []string{"●", "n1", "active", "12ms", "3s"}
+	got := styleRow(console.NodeView{ID: "n1", Reachability: "unreachable"}, slices.Clone(cells))
+	if got[0] == cells[0] {
+		t.Fatal("dot not coloured")
+	}
+	if !slices.Equal(got[1:], table.Row(cells[1:])) {
+		t.Fatalf("cells after the dot styled: %q", got[1:])
+	}
+}
+
+func TestSelectedRowKeepsStyleAfterColouredDot(t *testing.T) {
+	h := newHome()
+	h.resize(120, 30)
+	h.setSnapshot(console.Snapshot{Nodes: []console.NodeView{{ID: "n1", Lifecycle: "active", Reachability: "unreachable"}}})
+	sel := tableStyles(true).Selected.Render("n1")
+	prefix := sel[:strings.Index(sel, "n1")] // bold + blue SGR
+	if prefix == "" {
+		t.Fatal("focused Selected style renders no SGR")
+	}
+	view := h.list.View()
+	if !strings.Contains(view, prefix) {
+		t.Fatalf("selection style missing from row: %q", view)
+	}
+	// the selection must be re-opened after the dot's reset and before the id cell
+	before := view[:strings.Index(view, "n1")]
+	if strings.LastIndex(before, prefix) < strings.LastIndex(before, "\x1b[m") {
+		t.Fatalf("selection stripped before the id cell: %q", before)
+	}
+	if got := tableStyles(false).Selected.Render("x"); got != "x" {
+		t.Fatalf("unfocused Selected styles text: %q", got)
 	}
 }

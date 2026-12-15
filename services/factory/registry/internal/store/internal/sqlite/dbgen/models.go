@@ -9,11 +9,12 @@ import (
 )
 
 type Audit struct {
-	ID     int64
-	Ts     string
-	NodeID string
-	Action string
-	Detail string
+	ID       int64
+	Ts       string
+	NodeID   sql.NullString
+	Operator sql.NullString
+	Action   string
+	Detail   string
 }
 
 type Node struct {

@@ -9,6 +9,7 @@ import (
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 func TestMonitorListNodes(t *testing.T) {
@@ -19,7 +20,7 @@ func TestMonitorListNodes(t *testing.T) {
 			}}, nil
 		},
 	})
-	nodes, err := NewMonitor(addr).ListNodes(context.Background())
+	nodes, err := NewMonitor(addr, mtlstest.ID).ListNodes(context.Background())
 	if err != nil || len(nodes) != 1 {
 		t.Fatalf("err=%v n=%d", err, len(nodes))
 	}
@@ -31,14 +32,14 @@ func TestMonitorGetNodeNotFound(t *testing.T) {
 			return nil, connect.NewError(connect.CodeNotFound, errors.New("nope"))
 		},
 	})
-	_, err := NewMonitor(addr).GetNode(context.Background(), "x")
+	_, err := NewMonitor(addr, mtlstest.ID).GetNode(context.Background(), "x")
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
 	}
 }
 
 func TestMonitorUnreachable(t *testing.T) {
-	_, err := NewMonitor("http://127.0.0.1:1").ListNodes(context.Background())
+	_, err := NewMonitor("https://127.0.0.1:1", mtlstest.ID).ListNodes(context.Background())
 	if !errors.Is(err, ErrMonitorUnreachable) {
 		t.Fatalf("err = %v, want ErrMonitorUnreachable", err)
 	}

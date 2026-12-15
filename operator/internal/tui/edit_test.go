@@ -10,12 +10,14 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"connectrpc.com/connect"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
 	"github.com/fakeapate/rhiz0me/operator/console"
 	"github.com/fakeapate/rhiz0me/operator/internal/monitortest"
+	"github.com/fakeapate/rhiz0me/operator/internal/mtlstest"
 )
 
 // editEnv is a fake Monitor holding one config per node; a push stores it as desired
@@ -69,7 +71,7 @@ func newEditApp(t *testing.T, ids ...string) (app, *editEnv, *console.Core) {
 			return ctx.Err()
 		},
 	})
-	core := console.New(client.NewMonitor(addr))
+	core := console.New(client.NewMonitor(addr, mtlstest.ID))
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	go core.Run(ctx)
@@ -218,7 +220,8 @@ func TestPushFailureKeepsStage(t *testing.T) {
 	if stageCount(a) != 1 {
 		t.Fatalf("count %d, want 1", stageCount(a))
 	}
-	if c := content(a); !strings.Contains(c, "push failed") || !strings.Contains(c, "refused") {
+	// The status bar shows the flash cut to leave the keys room.
+	if c := content(a); !strings.Contains(c, "push failed") || !strings.Contains(a.flashText, "refused") {
 		t.Fatalf("status bar lacks the error:\n%s", c)
 	}
 }
@@ -249,10 +252,26 @@ func TestDiscardDialogOnLeave(t *testing.T) {
 	}
 }
 
+func TestCtrlCConfirmsStagedEdits(t *testing.T) {
+	a, _, _ := newEditApp(t, "n1")
+	a = addPort(a, "8080", "127.0.0.1:80")
+	a, cmd := send(a, press("ctrl+c"))
+	if cmd == nil {
+		t.Fatal("ctrl+c returned no command")
+	}
+	if _, quit := cmd().(tea.QuitMsg); quit {
+		t.Fatal("ctrl+c with staged edits quit without asking")
+	}
+	a = run(a, cmd)
+	if a.overlay == nil {
+		t.Fatal("ctrl+c with staged edits should ask first")
+	}
+}
+
 func TestDiscardDialogOnQuit(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
 	a = addPort(a, "8080", "127.0.0.1:3000")
-	a, cmd := send(a, press("q"))
+	a, cmd := send(a, press("ctrl+c"))
 	a = run(a, cmd)
 	if a.overlay == nil || !strings.Contains(content(a), "discard 1 unsent changes?") {
 		t.Fatalf("no discard dialog:\n%s", content(a))
@@ -262,7 +281,7 @@ func TestDiscardDialogOnQuit(t *testing.T) {
 	if a.overlay != nil || stageCount(a) != 1 {
 		t.Fatal("n should stay")
 	}
-	a, cmd = send(a, press("q"))
+	a, cmd = send(a, press("ctrl+c"))
 	a = run(a, cmd)
 	_, cmd = send(a, press("y"))
 	if cmd == nil {
@@ -295,8 +314,8 @@ func TestNodeRemovedDropsStage(t *testing.T) {
 	if a.overlay != nil {
 		t.Fatal("form for the removed node is still open")
 	}
-	if a.home.detailOpen || stageCount(a) != 0 {
-		t.Fatalf("detail open %v, count %d", a.home.detailOpen, stageCount(a))
+	if a.home.focus == paneDetail || stageCount(a) != 0 {
+		t.Fatalf("detail open %v, count %d", a.home.focus == paneDetail, stageCount(a))
 	}
 	if c := content(a); !strings.Contains(c, "n1") || !strings.Contains(c, "removed") {
 		t.Fatalf("status bar lacks the removal notice:\n%s", c)
@@ -397,6 +416,66 @@ func TestHelpListsScreenKeys(t *testing.T) {
 	}
 }
 
+func TestHelpGroupsListTheirOwnKeys(t *testing.T) {
+	o := newHelpOverlay(newKeyMap(), 40)
+	var names []string
+	for _, g := range o.groups {
+		names = append(names, g.name)
+	}
+	if strings.Join(names, ",") != "Global,Dashboard,Events,Builds,Build" {
+		t.Fatalf("groups %v", names)
+	}
+	want := map[string][]string{
+		"Global":    {"quit", "close tab", "next tab", "m         mint", "esc/q     back"},
+		"Dashboard": {"open", "mint", "download", "1-5       sub-tab", "undo all", "push", "focus", "shift+←/→ scroll", "ctrl+f/b  page", "g/G       top/bottom"},
+		"Events":    {"data", "open node", "filter"},
+		"Builds":    {"open", "refresh"},
+		"Build":     {"scroll", "open node", "close"},
+	}
+	for _, g := range o.groups {
+		blk := sgr.ReplaceAllString(g.block(), "")
+		if !strings.HasPrefix(blk, g.name+"\n") {
+			t.Fatalf("%s lacks its heading:\n%s", g.name, blk)
+		}
+		if strings.Contains(blk, "jump to tab") {
+			t.Fatalf("%s still says jump to tab:\n%s", g.name, blk)
+		}
+		for _, w := range want[g.name] {
+			if !strings.Contains(blk, w) {
+				t.Fatalf("%s lacks %q:\n%s", g.name, w, blk)
+			}
+		}
+	}
+}
+
+func TestHelpFitsSmallTerminal(t *testing.T) {
+	a, _, _ := newEditApp(t, "n1")
+	a, _ = send(a, tea.WindowSizeMsg{Width: 80, Height: 24}, press("?"))
+	o, ok := a.overlay.(helpOverlay)
+	if !ok {
+		t.Fatal("help did not open")
+	}
+	body := sgr.ReplaceAllString(o.View().Content, "")
+	for _, g := range o.groups {
+		if !strings.Contains(body, g.name) {
+			t.Fatalf("help body lacks heading %q:\n%s", g.name, body)
+		}
+	}
+	c := plain(a)
+	for _, w := range []string{"Global", "scroll", "refresh", "data", "sub-tab", "quit"} {
+		if !strings.Contains(c, w) {
+			t.Fatalf("clipped at 80x24, lacks %q:\n%s", w, c)
+		}
+	}
+	// The dialog's right border is on screen when the framed dialog fits the width.
+	if w := lipgloss.Width(frameDialog(o)); w > 80 {
+		t.Fatalf("dialog is %d columns wide at 80x24:\n%s", w, c)
+	}
+	if hgt := lipgloss.Height(frameDialog(o)); hgt > 24 {
+		t.Fatalf("dialog is %d rows tall at 80x24:\n%s", hgt, c)
+	}
+}
+
 func TestPortsKeyHint(t *testing.T) {
 	a, _, _ := newEditApp(t, "n1")
 	if c := content(a); !strings.Contains(c, "a add  e edit  x remove") {
@@ -411,5 +490,26 @@ func TestSpinnerTicksReachHomeBehindOverlay(t *testing.T) {
 	_, cmd := send(a, a.home.detail.spin.Tick())
 	if cmd == nil {
 		t.Fatal("spinner stalled behind the overlay")
+	}
+}
+
+func TestCtrlCOverOverlayAsksThenQuits(t *testing.T) {
+	a, _, _ := newEditApp(t, "n1")
+	a = addPort(a, "8080", "127.0.0.1:80")
+	a, _ = send(a, press("?"))
+	if a.overlay == nil {
+		t.Fatal("help did not open")
+	}
+	a, cmd := send(a, press("ctrl+c"))
+	a = run(a, cmd)
+	if _, ok := a.overlay.(confirmDialog); !ok {
+		t.Fatalf("ctrl+c over help should ask, overlay %T", a.overlay)
+	}
+	_, cmd = send(a, press("ctrl+c"))
+	if cmd == nil {
+		t.Fatal("second ctrl+c returned no command")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatal("second ctrl+c should quit")
 	}
 }

@@ -44,6 +44,7 @@ docs/superpowers/
 
 # --- Local operator binary ---
 /operatorctl
+/operatorctl-*
 
 # --- Python tooling (scripts/docs-check.sh) ---
 __pycache__/

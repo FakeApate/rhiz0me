@@ -3,12 +3,12 @@ package client
 import (
 	"context"
 	"errors"
-	"net/http"
 
 	"connectrpc.com/connect"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/gen/monitor/v1/monitorv1connect"
+	"github.com/fakeapate/rhiz0me/operator/internal/identity"
 )
 
 // ErrMonitorUnreachable is returned when the monitor cannot be reached.
@@ -21,13 +21,13 @@ type MonitorClient struct {
 	streamBuffer int
 }
 
-// NewMonitor builds a read client for the monitor at addr. Options tune the
+// NewMonitor builds a read client for the monitor at addr over pinned mTLS with id. Options tune the
 // server-stream buffer and the unary RPC timeout (WithStreamBuffer/WithTimeout); the
 // defaults preserve prior behaviour.
-func NewMonitor(addr string, opts ...Option) *MonitorClient {
+func NewMonitor(addr string, id identity.Identity, opts ...Option) *MonitorClient {
 	o := resolveOptions(opts)
 	return &MonitorClient{
-		rpc:          monitorv1connect.NewMonitorServiceClient(http.DefaultClient, addr, o.connectOptions()...),
+		rpc:          monitorv1connect.NewMonitorServiceClient(httpClient(id, "monitor", id.MonitorPub), addr, o.connectOptions()...),
 		addr:         addr,
 		streamBuffer: o.streamBuffer,
 	}
