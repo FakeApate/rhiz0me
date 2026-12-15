@@ -182,7 +182,7 @@ func nodeToProto(r model.NodeRecord, h *model.HealthSample, cfg *model.NodeConfi
 		n.Config = nodeConfigToProto(*cfg)
 	}
 	if desired != nil {
-		d := model.NodeConfig{Ports: desired.Ports, Inventory: desired.Inventory}
+		d := model.NodeConfig{Ports: desired.Ports}
 		n.Desired = nodeConfigToProto(d)
 		n.ConfigError = desired.LastError
 		n.Pending = cfg == nil || !sameConfig(d, *cfg)
@@ -194,7 +194,7 @@ func nodeToProto(r model.NodeRecord, h *model.HealthSample, cfg *model.NodeConfi
 }
 
 func nodeConfigToProto(c model.NodeConfig) *monitorv1.NodeConfig {
-	return &monitorv1.NodeConfig{Ports: c.Ports, Inventory: c.Inventory}
+	return &monitorv1.NodeConfig{Ports: c.Ports}
 }
 
 func sysInfoToProto(si *model.SysInfo) *monitorv1.SysInfo {

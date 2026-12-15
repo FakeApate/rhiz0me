@@ -1,6 +1,6 @@
 package sqlite
 
-// Desired config: the operator's intended port map and inventory list per node
+// Desired config: the operator's intended port map per node
 // (`node_desired_config`). Unlike node_config (which caches what the node was last
 // *observed* to have), this is what the monitor *wants* the node to have: the
 // durable source of truth the node itself cannot keep (it is diskless and boots
@@ -19,21 +19,20 @@ import (
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/store/internal/sqlite/dbgen"
 )
 
-// SetDesired records the operator's intended config (ports + inventory) for a node,
+// SetDesired records the operator's intended config for a node,
 // upserting by id. It bumps updated_at and clears last_error, so a previously-rejected
 // desired is retried once the operator has changed it. applied_at/attempted_at are
 // left as-is (only the reconcile path moves them).
 func (s *sqliteStore) SetDesired(ctx context.Context, nodeID string, cfg model.NodeConfig) error {
-	ports, inventory, err := marshalConfigParts(cfg)
+	ports, err := marshalPorts(cfg.Ports)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	return s.q.SetDesired(ctx, dbgen.SetDesiredParams{
-		NodeID:        nodeID,
-		PortsJson:     ports,
-		InventoryJson: inventory,
-		UpdatedAt:     now,
+		NodeID:    nodeID,
+		PortsJson: ports,
+		UpdatedAt: now,
 	})
 }
 
@@ -52,7 +51,7 @@ func (s *sqliteStore) DesiredConfig(ctx context.Context, id string) (model.Desir
 	d.AppliedAt = row.AppliedAt
 	d.AttemptedAt = row.AttemptedAt
 	d.LastError = row.LastError
-	if err := unmarshalConfigParts(row.PortsJson, row.InventoryJson, &d.Ports, &d.Inventory); err != nil {
+	if d.Ports, err = unmarshalPorts(row.PortsJson); err != nil {
 		return model.DesiredConfig{}, false, err
 	}
 	return d, true, nil
@@ -71,7 +70,7 @@ func (s *sqliteStore) AllDesired(ctx context.Context) (map[string]model.DesiredC
 		d.AppliedAt = row.AppliedAt
 		d.AttemptedAt = row.AttemptedAt
 		d.LastError = row.LastError
-		if err := unmarshalConfigParts(row.PortsJson, row.InventoryJson, &d.Ports, &d.Inventory); err != nil {
+		if d.Ports, err = unmarshalPorts(row.PortsJson); err != nil {
 			return nil, err
 		}
 		out[row.NodeID] = d
@@ -79,35 +78,21 @@ func (s *sqliteStore) AllDesired(ctx context.Context) (map[string]model.DesiredC
 	return out, nil
 }
 
-// marshalConfigParts serialises a config's ports and inventory for storage,
-// normalising nil to an empty JSON map/array so a missing value never lands as the
-// literal "null". Shared by the desired-config and observed-config writers.
-func marshalConfigParts(cfg model.NodeConfig) (ports, inventory string, err error) {
-	p := cfg.Ports
-	if p == nil {
-		p = map[string]string{}
+// marshalPorts serialises a port map for storage, normalising nil to an empty JSON map so
+// a missing value never lands as the literal "null".
+func marshalPorts(ports map[string]string) (string, error) {
+	if ports == nil {
+		ports = map[string]string{}
 	}
-	inv := cfg.Inventory
-	if inv == nil {
-		inv = []string{}
-	}
-	pb, err := json.Marshal(p)
-	if err != nil {
-		return "", "", err
-	}
-	ib, err := json.Marshal(inv)
-	if err != nil {
-		return "", "", err
-	}
-	return string(pb), string(ib), nil
+	b, err := json.Marshal(ports)
+	return string(b), err
 }
 
-// unmarshalConfigParts is the inverse of marshalConfigParts.
-func unmarshalConfigParts(ports, inventory string, p *map[string]string, inv *[]string) error {
-	if err := json.Unmarshal([]byte(ports), p); err != nil {
-		return err
-	}
-	return json.Unmarshal([]byte(inventory), inv)
+// unmarshalPorts is the inverse of marshalPorts.
+func unmarshalPorts(s string) (map[string]string, error) {
+	var ports map[string]string
+	err := json.Unmarshal([]byte(s), &ports)
+	return ports, err
 }
 
 // MarkDesiredApplied records that the node accepted the desired config: applied_at and

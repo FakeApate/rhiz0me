@@ -275,13 +275,13 @@ func (s *pgStore) LatestSamples(ctx context.Context) (map[string]model.HealthSam
 }
 
 func (s *pgStore) RecordConfig(ctx context.Context, nodeID string, cfg model.NodeConfig) error {
-	ports, inventory, err := marshalConfigParts(cfg)
+	ports, err := marshalPorts(cfg.Ports)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	return s.q.UpsertConfig(ctx, pgdb.UpsertConfigParams{
-		NodeID: nodeID, PortsJson: ports, InventoryJson: inventory, ObservedAt: now,
+		NodeID: nodeID, PortsJson: ports, ObservedAt: now,
 	})
 }
 
@@ -293,7 +293,11 @@ func (s *pgStore) ConfigFor(ctx context.Context, id string) (model.NodeConfig, b
 	if err != nil {
 		return model.NodeConfig{}, false, err
 	}
-	return decodeConfig(row.PortsJson, row.InventoryJson)
+	ports, err := unmarshalPorts(row)
+	if err != nil {
+		return model.NodeConfig{}, false, err
+	}
+	return model.NodeConfig{Ports: ports}, true, nil
 }
 
 func (s *pgStore) LatestConfigs(ctx context.Context) (map[string]model.NodeConfig, error) {
@@ -303,11 +307,11 @@ func (s *pgStore) LatestConfigs(ctx context.Context) (map[string]model.NodeConfi
 	}
 	out := make(map[string]model.NodeConfig)
 	for _, row := range rows {
-		cfg, _, err := decodeConfig(row.PortsJson, row.InventoryJson)
+		ports, err := unmarshalPorts(row.PortsJson)
 		if err != nil {
 			return nil, err
 		}
-		out[row.NodeID] = cfg
+		out[row.NodeID] = model.NodeConfig{Ports: ports}
 	}
 	return out, nil
 }
@@ -357,13 +361,13 @@ func (s *pgStore) SysInfoFor(ctx context.Context, id string) (model.SysInfo, boo
 // --- operator intent (desired config) ---
 
 func (s *pgStore) SetDesired(ctx context.Context, nodeID string, cfg model.NodeConfig) error {
-	ports, inventory, err := marshalConfigParts(cfg)
+	ports, err := marshalPorts(cfg.Ports)
 	if err != nil {
 		return err
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	return s.q.SetDesired(ctx, pgdb.SetDesiredParams{
-		NodeID: nodeID, PortsJson: ports, InventoryJson: inventory, UpdatedAt: now,
+		NodeID: nodeID, PortsJson: ports, UpdatedAt: now,
 	})
 }
 
@@ -379,7 +383,7 @@ func (s *pgStore) DesiredConfig(ctx context.Context, id string) (model.DesiredCo
 		UpdatedAt: row.UpdatedAt, AppliedAt: row.AppliedAt,
 		AttemptedAt: row.AttemptedAt, LastError: row.LastError,
 	}
-	if err := unmarshalConfigParts(row.PortsJson, row.InventoryJson, &d.Ports, &d.Inventory); err != nil {
+	if d.Ports, err = unmarshalPorts(row.PortsJson); err != nil {
 		return model.DesiredConfig{}, false, err
 	}
 	return d, true, nil
@@ -396,7 +400,7 @@ func (s *pgStore) AllDesired(ctx context.Context) (map[string]model.DesiredConfi
 			UpdatedAt: row.UpdatedAt, AppliedAt: row.AppliedAt,
 			AttemptedAt: row.AttemptedAt, LastError: row.LastError,
 		}
-		if err := unmarshalConfigParts(row.PortsJson, row.InventoryJson, &d.Ports, &d.Inventory); err != nil {
+		if d.Ports, err = unmarshalPorts(row.PortsJson); err != nil {
 			return nil, err
 		}
 		out[row.NodeID] = d
@@ -497,41 +501,19 @@ func boolToInt(b bool) int64 {
 	return 0
 }
 
-// marshalConfigParts serialises a config's ports and inventory for storage,
-// normalising nil to an empty JSON map/array so a missing value never lands as the
-// literal "null".
-func marshalConfigParts(cfg model.NodeConfig) (ports, inventory string, err error) {
-	p := cfg.Ports
-	if p == nil {
-		p = map[string]string{}
+// marshalPorts serialises a port map for storage, normalising nil to an empty JSON map so
+// a missing value never lands as the literal "null".
+func marshalPorts(ports map[string]string) (string, error) {
+	if ports == nil {
+		ports = map[string]string{}
 	}
-	inv := cfg.Inventory
-	if inv == nil {
-		inv = []string{}
-	}
-	pb, err := json.Marshal(p)
-	if err != nil {
-		return "", "", err
-	}
-	ib, err := json.Marshal(inv)
-	if err != nil {
-		return "", "", err
-	}
-	return string(pb), string(ib), nil
+	b, err := json.Marshal(ports)
+	return string(b), err
 }
 
-// unmarshalConfigParts is the inverse of marshalConfigParts.
-func unmarshalConfigParts(ports, inventory string, p *map[string]string, inv *[]string) error {
-	if err := json.Unmarshal([]byte(ports), p); err != nil {
-		return err
-	}
-	return json.Unmarshal([]byte(inventory), inv)
-}
-
-func decodeConfig(portsJSON, inventoryJSON string) (model.NodeConfig, bool, error) {
-	var cfg model.NodeConfig
-	if err := unmarshalConfigParts(portsJSON, inventoryJSON, &cfg.Ports, &cfg.Inventory); err != nil {
-		return model.NodeConfig{}, false, err
-	}
-	return cfg, true, nil
+// unmarshalPorts is the inverse of marshalPorts.
+func unmarshalPorts(s string) (map[string]string, error) {
+	var ports map[string]string
+	err := json.Unmarshal([]byte(s), &ports)
+	return ports, err
 }

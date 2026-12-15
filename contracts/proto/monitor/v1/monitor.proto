@@ -119,8 +119,8 @@ enum ChangeKind {
 
 message NodeConfig {
   map<string, string> ports = 1;
-  repeated string inventory = 2;
-  reserved 3, 4;
+  reserved 2, 3, 4;
+  reserved "inventory";
 }
 
 // SysInfo is the host telemetry a node reports. An unset field is a value the host cannot supply.
@@ -155,7 +155,8 @@ message PushConfigResponse {
 message GetSysInfoRequest { string id = 1; }
 message GetSysInfoResponse {
   SysInfo sysinfo = 1;
-  map<string, string> host = 2;
+  reserved 2;
+  reserved "host";
 }
 
 message GetInventoryRequest { string id = 1; }

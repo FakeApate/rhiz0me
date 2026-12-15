@@ -47,7 +47,7 @@ func (m *MonitorServer) PushConfig(ctx context.Context, req *connect.Request[mon
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("node control not configured"))
 	}
 	id := req.Msg.GetId()
-	cfg := model.NodeConfig{Ports: req.Msg.GetConfig().GetPorts(), Inventory: req.Msg.GetConfig().GetInventory()}
+	cfg := model.NodeConfig{Ports: req.Msg.GetConfig().GetPorts()}
 	res, err := m.ctrl.ApplyDesired(ctx, id, cfg)
 	if err != nil {
 		return nil, controlErr(err)

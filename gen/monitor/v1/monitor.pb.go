@@ -1365,7 +1365,6 @@ func (x *RosterChange) GetId() string {
 type NodeConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Ports         map[string]string      `protobuf:"bytes,1,rep,name=ports,proto3" json:"ports,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Inventory     []string               `protobuf:"bytes,2,rep,name=inventory,proto3" json:"inventory,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1403,13 +1402,6 @@ func (*NodeConfig) Descriptor() ([]byte, []int) {
 func (x *NodeConfig) GetPorts() map[string]string {
 	if x != nil {
 		return x.Ports
-	}
-	return nil
-}
-
-func (x *NodeConfig) GetInventory() []string {
-	if x != nil {
-		return x.Inventory
 	}
 	return nil
 }
@@ -1830,7 +1822,6 @@ func (x *GetSysInfoRequest) GetId() string {
 type GetSysInfoResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Sysinfo       *SysInfo               `protobuf:"bytes,1,opt,name=sysinfo,proto3" json:"sysinfo,omitempty"`
-	Host          map[string]string      `protobuf:"bytes,2,rep,name=host,proto3" json:"host,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1868,13 +1859,6 @@ func (*GetSysInfoResponse) Descriptor() ([]byte, []int) {
 func (x *GetSysInfoResponse) GetSysinfo() *SysInfo {
 	if x != nil {
 		return x.Sysinfo
-	}
-	return nil
-}
-
-func (x *GetSysInfoResponse) GetHost() map[string]string {
-	if x != nil {
-		return x.Host
 	}
 	return nil
 }
@@ -2483,15 +2467,14 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\fRosterChange\x12*\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x16.monitor.v1.ChangeKindR\x04kind\x12$\n" +
 	"\x04node\x18\x02 \x01(\v2\x10.monitor.v1.NodeR\x04node\x12\x0e\n" +
-	"\x02id\x18\x03 \x01(\tR\x02id\"\xa9\x01\n" +
+	"\x02id\x18\x03 \x01(\tR\x02id\"\x9c\x01\n" +
 	"\n" +
 	"NodeConfig\x127\n" +
-	"\x05ports\x18\x01 \x03(\v2!.monitor.v1.NodeConfig.PortsEntryR\x05ports\x12\x1c\n" +
-	"\tinventory\x18\x02 \x03(\tR\tinventory\x1a8\n" +
+	"\x05ports\x18\x01 \x03(\v2!.monitor.v1.NodeConfig.PortsEntryR\x05ports\x1a8\n" +
 	"\n" +
 	"PortsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05\"\xc9\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\tinventory\"\xc9\x04\n" +
 	"\aSysInfo\x12\x1e\n" +
 	"\buptime_s\x18\x01 \x01(\x03H\x00R\auptimeS\x88\x01\x01\x12\x19\n" +
 	"\x05load1\x18\x02 \x01(\x01H\x01R\x05load1\x88\x01\x01\x12\x19\n" +
@@ -2529,13 +2512,9 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\x06config\x18\x01 \x01(\v2\x16.monitor.v1.NodeConfigR\x06config\x12\x18\n" +
 	"\apending\x18\x02 \x01(\bR\apending\"#\n" +
 	"\x11GetSysInfoRequest\x12\x0e\n" +
-	"\x02id\x18\x01 \x01(\tR\x02id\"\xba\x01\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"O\n" +
 	"\x12GetSysInfoResponse\x12-\n" +
-	"\asysinfo\x18\x01 \x01(\v2\x13.monitor.v1.SysInfoR\asysinfo\x12<\n" +
-	"\x04host\x18\x02 \x03(\v2(.monitor.v1.GetSysInfoResponse.HostEntryR\x04host\x1a7\n" +
-	"\tHostEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"%\n" +
+	"\asysinfo\x18\x01 \x01(\v2\x13.monitor.v1.SysInfoR\asysinfoJ\x04\b\x02\x10\x03R\x04host\"%\n" +
 	"\x13GetInventoryRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\"O\n" +
 	"\x14GetInventoryResponse\x127\n" +
@@ -2627,7 +2606,7 @@ func file_monitor_v1_monitor_proto_rawDescGZIP() []byte {
 }
 
 var file_monitor_v1_monitor_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_monitor_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 41)
+var file_monitor_v1_monitor_proto_msgTypes = make([]protoimpl.MessageInfo, 40)
 var file_monitor_v1_monitor_proto_goTypes = []any{
 	(Reachability)(0),              // 0: monitor.v1.Reachability
 	(ChangeKind)(0),                // 1: monitor.v1.ChangeKind
@@ -2671,11 +2650,10 @@ var file_monitor_v1_monitor_proto_goTypes = []any{
 	(*HostDisk)(nil),               // 39: monitor.v1.HostDisk
 	(*HostInterface)(nil),          // 40: monitor.v1.HostInterface
 	nil,                            // 41: monitor.v1.NodeConfig.PortsEntry
-	nil,                            // 42: monitor.v1.GetSysInfoResponse.HostEntry
-	(*v1.ProvisioningRecord)(nil),  // 43: factory.v1.ProvisioningRecord
+	(*v1.ProvisioningRecord)(nil),  // 42: factory.v1.ProvisioningRecord
 }
 var file_monitor_v1_monitor_proto_depIdxs = []int32{
-	43, // 0: monitor.v1.Node.record:type_name -> factory.v1.ProvisioningRecord
+	42, // 0: monitor.v1.Node.record:type_name -> factory.v1.ProvisioningRecord
 	0,  // 1: monitor.v1.Node.reachability:type_name -> monitor.v1.Reachability
 	24, // 2: monitor.v1.Node.config:type_name -> monitor.v1.NodeConfig
 	24, // 3: monitor.v1.Node.desired:type_name -> monitor.v1.NodeConfig
@@ -2699,43 +2677,42 @@ var file_monitor_v1_monitor_proto_depIdxs = []int32{
 	24, // 21: monitor.v1.PushConfigRequest.config:type_name -> monitor.v1.NodeConfig
 	24, // 22: monitor.v1.PushConfigResponse.config:type_name -> monitor.v1.NodeConfig
 	25, // 23: monitor.v1.GetSysInfoResponse.sysinfo:type_name -> monitor.v1.SysInfo
-	42, // 24: monitor.v1.GetSysInfoResponse.host:type_name -> monitor.v1.GetSysInfoResponse.HostEntry
-	35, // 25: monitor.v1.GetInventoryResponse.inventory:type_name -> monitor.v1.HostInventory
-	36, // 26: monitor.v1.HostInventory.os:type_name -> monitor.v1.HostOs
-	37, // 27: monitor.v1.HostInventory.cpu:type_name -> monitor.v1.HostCpu
-	38, // 28: monitor.v1.HostInventory.mainboard:type_name -> monitor.v1.HostBoard
-	38, // 29: monitor.v1.HostInventory.product:type_name -> monitor.v1.HostBoard
-	39, // 30: monitor.v1.HostInventory.disks:type_name -> monitor.v1.HostDisk
-	40, // 31: monitor.v1.HostInventory.interfaces:type_name -> monitor.v1.HostInterface
-	3,  // 32: monitor.v1.MonitorService.ListNodes:input_type -> monitor.v1.ListNodesRequest
-	5,  // 33: monitor.v1.MonitorService.GetNode:input_type -> monitor.v1.GetNodeRequest
-	7,  // 34: monitor.v1.MonitorService.GetSyncStatus:input_type -> monitor.v1.GetSyncStatusRequest
-	10, // 35: monitor.v1.MonitorService.ListEvents:input_type -> monitor.v1.ListEventsRequest
-	13, // 36: monitor.v1.MonitorService.ListBuilds:input_type -> monitor.v1.ListBuildsRequest
-	15, // 37: monitor.v1.MonitorService.WatchTelemetry:input_type -> monitor.v1.WatchTelemetryRequest
-	19, // 38: monitor.v1.MonitorService.WatchEvents:input_type -> monitor.v1.WatchEventsRequest
-	20, // 39: monitor.v1.MonitorService.WatchRoster:input_type -> monitor.v1.WatchRosterRequest
-	27, // 40: monitor.v1.MonitorService.GetConfig:input_type -> monitor.v1.GetConfigRequest
-	29, // 41: monitor.v1.MonitorService.PushConfig:input_type -> monitor.v1.PushConfigRequest
-	31, // 42: monitor.v1.MonitorService.GetSysInfo:input_type -> monitor.v1.GetSysInfoRequest
-	33, // 43: monitor.v1.MonitorService.GetInventory:input_type -> monitor.v1.GetInventoryRequest
-	4,  // 44: monitor.v1.MonitorService.ListNodes:output_type -> monitor.v1.ListNodesResponse
-	6,  // 45: monitor.v1.MonitorService.GetNode:output_type -> monitor.v1.GetNodeResponse
-	8,  // 46: monitor.v1.MonitorService.GetSyncStatus:output_type -> monitor.v1.GetSyncStatusResponse
-	11, // 47: monitor.v1.MonitorService.ListEvents:output_type -> monitor.v1.ListEventsResponse
-	14, // 48: monitor.v1.MonitorService.ListBuilds:output_type -> monitor.v1.ListBuildsResponse
-	16, // 49: monitor.v1.MonitorService.WatchTelemetry:output_type -> monitor.v1.WatchTelemetryResponse
-	9,  // 50: monitor.v1.MonitorService.WatchEvents:output_type -> monitor.v1.Event
-	21, // 51: monitor.v1.MonitorService.WatchRoster:output_type -> monitor.v1.WatchRosterResponse
-	28, // 52: monitor.v1.MonitorService.GetConfig:output_type -> monitor.v1.GetConfigResponse
-	30, // 53: monitor.v1.MonitorService.PushConfig:output_type -> monitor.v1.PushConfigResponse
-	32, // 54: monitor.v1.MonitorService.GetSysInfo:output_type -> monitor.v1.GetSysInfoResponse
-	34, // 55: monitor.v1.MonitorService.GetInventory:output_type -> monitor.v1.GetInventoryResponse
-	44, // [44:56] is the sub-list for method output_type
-	32, // [32:44] is the sub-list for method input_type
-	32, // [32:32] is the sub-list for extension type_name
-	32, // [32:32] is the sub-list for extension extendee
-	0,  // [0:32] is the sub-list for field type_name
+	35, // 24: monitor.v1.GetInventoryResponse.inventory:type_name -> monitor.v1.HostInventory
+	36, // 25: monitor.v1.HostInventory.os:type_name -> monitor.v1.HostOs
+	37, // 26: monitor.v1.HostInventory.cpu:type_name -> monitor.v1.HostCpu
+	38, // 27: monitor.v1.HostInventory.mainboard:type_name -> monitor.v1.HostBoard
+	38, // 28: monitor.v1.HostInventory.product:type_name -> monitor.v1.HostBoard
+	39, // 29: monitor.v1.HostInventory.disks:type_name -> monitor.v1.HostDisk
+	40, // 30: monitor.v1.HostInventory.interfaces:type_name -> monitor.v1.HostInterface
+	3,  // 31: monitor.v1.MonitorService.ListNodes:input_type -> monitor.v1.ListNodesRequest
+	5,  // 32: monitor.v1.MonitorService.GetNode:input_type -> monitor.v1.GetNodeRequest
+	7,  // 33: monitor.v1.MonitorService.GetSyncStatus:input_type -> monitor.v1.GetSyncStatusRequest
+	10, // 34: monitor.v1.MonitorService.ListEvents:input_type -> monitor.v1.ListEventsRequest
+	13, // 35: monitor.v1.MonitorService.ListBuilds:input_type -> monitor.v1.ListBuildsRequest
+	15, // 36: monitor.v1.MonitorService.WatchTelemetry:input_type -> monitor.v1.WatchTelemetryRequest
+	19, // 37: monitor.v1.MonitorService.WatchEvents:input_type -> monitor.v1.WatchEventsRequest
+	20, // 38: monitor.v1.MonitorService.WatchRoster:input_type -> monitor.v1.WatchRosterRequest
+	27, // 39: monitor.v1.MonitorService.GetConfig:input_type -> monitor.v1.GetConfigRequest
+	29, // 40: monitor.v1.MonitorService.PushConfig:input_type -> monitor.v1.PushConfigRequest
+	31, // 41: monitor.v1.MonitorService.GetSysInfo:input_type -> monitor.v1.GetSysInfoRequest
+	33, // 42: monitor.v1.MonitorService.GetInventory:input_type -> monitor.v1.GetInventoryRequest
+	4,  // 43: monitor.v1.MonitorService.ListNodes:output_type -> monitor.v1.ListNodesResponse
+	6,  // 44: monitor.v1.MonitorService.GetNode:output_type -> monitor.v1.GetNodeResponse
+	8,  // 45: monitor.v1.MonitorService.GetSyncStatus:output_type -> monitor.v1.GetSyncStatusResponse
+	11, // 46: monitor.v1.MonitorService.ListEvents:output_type -> monitor.v1.ListEventsResponse
+	14, // 47: monitor.v1.MonitorService.ListBuilds:output_type -> monitor.v1.ListBuildsResponse
+	16, // 48: monitor.v1.MonitorService.WatchTelemetry:output_type -> monitor.v1.WatchTelemetryResponse
+	9,  // 49: monitor.v1.MonitorService.WatchEvents:output_type -> monitor.v1.Event
+	21, // 50: monitor.v1.MonitorService.WatchRoster:output_type -> monitor.v1.WatchRosterResponse
+	28, // 51: monitor.v1.MonitorService.GetConfig:output_type -> monitor.v1.GetConfigResponse
+	30, // 52: monitor.v1.MonitorService.PushConfig:output_type -> monitor.v1.PushConfigResponse
+	32, // 53: monitor.v1.MonitorService.GetSysInfo:output_type -> monitor.v1.GetSysInfoResponse
+	34, // 54: monitor.v1.MonitorService.GetInventory:output_type -> monitor.v1.GetInventoryResponse
+	43, // [43:55] is the sub-list for method output_type
+	31, // [31:43] is the sub-list for method input_type
+	31, // [31:31] is the sub-list for extension type_name
+	31, // [31:31] is the sub-list for extension extendee
+	0,  // [0:31] is the sub-list for field type_name
 }
 
 func init() { file_monitor_v1_monitor_proto_init() }
@@ -2760,7 +2737,7 @@ func file_monitor_v1_monitor_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_monitor_v1_monitor_proto_rawDesc), len(file_monitor_v1_monitor_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   41,
+			NumMessages:   40,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

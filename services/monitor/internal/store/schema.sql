@@ -34,14 +34,12 @@ CREATE INDEX idx_health_node ON health_samples (node_id);
 CREATE TABLE node_config (
     node_id        TEXT PRIMARY KEY,
     ports_json     TEXT NOT NULL,
-    inventory_json TEXT NOT NULL DEFAULT '[]',
     observed_at    TEXT NOT NULL
 );
 
 CREATE TABLE node_desired_config (
     node_id         TEXT PRIMARY KEY,
     ports_json      TEXT NOT NULL,
-    inventory_json  TEXT NOT NULL DEFAULT '[]',
     updated_at      TEXT NOT NULL,
     applied_at      TEXT NOT NULL DEFAULT '',
     attempted_at    TEXT NOT NULL DEFAULT '',

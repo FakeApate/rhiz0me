@@ -100,10 +100,7 @@ func (p *Prober) probe(ctx context.Context, n model.NodeRecord) {
 			if sample.Reachable {
 				var payload model.HealthPayload
 				if json.Unmarshal(body, &payload) == nil {
-					observed := model.NodeConfig{
-						Ports:     payload.Ports,
-						Inventory: payload.Inventory,
-					}
+					observed := payload.NodeConfig
 					if rerr := p.store.RecordConfig(ctx, id, observed); rerr != nil {
 						p.logf("prober: record config for %s: %v", id, rerr)
 					}
@@ -159,14 +156,14 @@ func (p *Prober) reconcile(ctx context.Context, n model.NodeRecord, observed mod
 		p.logf("prober: desired config for %s: %v", id, err)
 		return
 	}
-	if !ok || (portsEqual(desired.Ports, observed.Ports) && inventoryEqual(desired.Inventory, observed.Inventory)) {
+	if !ok || portsEqual(desired.Ports, observed.Ports) {
 		return
 	}
 	if desired.LastError != "" && desired.UpdatedAt <= desired.AttemptedAt {
 		return
 	}
 
-	saved, err := p.ctrl.PushConfig(ctx, id, model.NodeConfig{Ports: desired.Ports, Inventory: desired.Inventory})
+	saved, err := p.ctrl.PushConfig(ctx, id, model.NodeConfig{Ports: desired.Ports})
 	switch {
 	case err == nil:
 	case errors.Is(err, model.ErrNodeUnreachable):
@@ -205,18 +202,6 @@ func portsEqual(a, b map[string]string) bool {
 	}
 	for k, v := range a {
 		if b[k] != v {
-			return false
-		}
-	}
-	return true
-}
-
-func inventoryEqual(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
 			return false
 		}
 	}

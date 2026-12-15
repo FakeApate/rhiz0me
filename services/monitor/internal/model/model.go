@@ -23,10 +23,9 @@ func (n NodeRecord) Revoked() bool { return string(n.Lifecycle) == LifecycleRevo
 
 // NodeConfig is a node's mutable runtime config (held in memory), pushed via the
 // node's control endpoint: a map of onion virtual port -> "host:port" raw-TCP proxy
-// target, plus the inventory source list the node reads for GET /<id>/sysinfo. The
-// monitor passes both through without interpreting them (the node is the authority on
-// what they mean). It is an alias to the gen type so the wire shape is defined
-// once, matching contracts/node-protocol/messages.schema.json.
+// target. The monitor passes it through without interpreting it (the node is the
+// authority on what it means). It is an alias to the gen type so the wire shape is
+// defined once, matching contracts/node-protocol/messages.schema.json.
 type NodeConfig = gen.NodeConfig
 
 // HostStats are the host values that change, as the node reports them. A nil field is a
@@ -60,7 +59,7 @@ type SysInfo struct {
 // HealthPayload is the node's GET /<id> response: its config, the account it runs as and
 // its host stats.
 type HealthPayload struct {
-	// The ports + inventory the node currently has, reusing the generated NodeConfig
+	// The ports the node currently has, reusing the generated NodeConfig
 	// so the shared fields never drift from the config push DTO.
 	gen.NodeConfig
 	// User is the OS account the node process runs as (geteuid -> name).

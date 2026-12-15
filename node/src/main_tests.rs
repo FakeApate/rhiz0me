@@ -63,7 +63,7 @@ async fn get_returns_default_config() {
 #[tokio::test]
 async fn post_round_trips_config() {
     let app = control_router(temp_state());
-    let body = r#"{"ports":{"8080":"127.0.0.1:3000"},"inventory":["/etc/hostname"]}"#;
+    let body = r#"{"ports":{"8080":"127.0.0.1:3000"}}"#;
     let (status, saved) = post_json(&app, &control_uri(), body).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(saved["ports"]["8080"], "127.0.0.1:3000");
@@ -78,7 +78,7 @@ async fn post_round_trips_config() {
 #[tokio::test]
 async fn post_persists_for_next_get() {
     let app = control_router(temp_state());
-    let body = r#"{"ports":{"8080":"127.0.0.1:3000"},"inventory":[]}"#;
+    let body = r#"{"ports":{"8080":"127.0.0.1:3000"}}"#;
     let (status, _) = post_json(&app, &control_uri(), body).await;
     assert_eq!(status, StatusCode::OK);
     let got = get_json(&app, &control_uri()).await;
@@ -106,25 +106,12 @@ async fn post_rejects_unknown_field() {
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
 }
 
-#[tokio::test]
-async fn sysinfo_reads_configured_sources() {
-    let path = std::env::temp_dir().join(format!("rhiz0me-node-sysinfo-{}", std::process::id()));
-    std::fs::write(&path, "hello-inventory\n").unwrap();
-    let state = temp_state();
-    state.config.write().await.inventory = vec![path.display().to_string()];
-    let app = control_router(state);
-    let body = get_json(&app, &format!("/{NODE_ID}/sysinfo")).await;
-    assert_eq!(body[path.display().to_string()], "hello-inventory\n");
-    let _ = std::fs::remove_file(path);
-}
-
 #[test]
 fn config_from_wire_validates_targets() {
     let wire = wire::NodeConfig {
         ports: [("8080".to_string(), "http://127.0.0.1:3000".to_string())]
             .into_iter()
             .collect(),
-        inventory: vec![],
     };
     let cfg = config_from_wire(wire).expect("valid");
     assert_eq!(cfg.ports.get(&8080).unwrap(), "http://127.0.0.1:3000");
@@ -133,7 +120,6 @@ fn config_from_wire_validates_targets() {
         ports: [("8080".to_string(), "127.0.0.1".to_string())]
             .into_iter()
             .collect(),
-        inventory: vec![],
     };
     assert!(config_from_wire(bad).is_err());
 }
@@ -144,7 +130,6 @@ fn wire_ports(pairs: &[(&str, &str)]) -> wire::NodeConfig {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect(),
-        inventory: vec![],
     }
 }
 
@@ -207,7 +192,6 @@ fn health_matches_schema() {
     let body = serde_json::to_value(HealthResponse {
         config: wire::NodeConfig {
             ports: [("8080".to_string(), "127.0.0.1:1".to_string())].into(),
-            inventory: vec!["/a".to_string()],
         },
         user: "node".to_string(),
         stats: host::Stats {
@@ -276,6 +260,17 @@ async fn inventory_returns_hardware() {
     assert!(body["cpu"]["threads"].is_number(), "{body}");
 }
 
+#[tokio::test]
+async fn no_endpoint_reads_operator_supplied_paths() {
+    let app = control_router(temp_state());
+    let req = Request::builder()
+        .uri(format!("/{NODE_ID}/sysinfo"))
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+}
+
 // No JSON-schema validator crate is a dependency, so this checks the schema's
 // NodeConfig constraints (required, additionalProperties) against serde's behavior.
 #[test]
@@ -289,12 +284,12 @@ fn node_config_matches_schema() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(props, ["inventory", "ports"]);
+    assert_eq!(props, ["ports"]);
 
     let parse = |v: serde_json::Value| serde_json::from_value::<wire::NodeConfig>(v);
     assert!(parse(serde_json::json!({"ports": {"8080": "h:1"}})).is_ok());
-    assert!(parse(serde_json::json!({"ports": {}, "inventory": ["/a"]})).is_ok());
+    assert!(parse(serde_json::json!({"ports": {}, "inventory": ["/a"]})).is_err());
     assert!(parse(serde_json::json!({"ports": {}, "extra": 1})).is_err());
-    assert!(parse(serde_json::json!({"inventory": []})).is_err());
+    assert!(parse(serde_json::json!({})).is_err());
     assert!(parse(serde_json::json!({"ports": {"1": 2}})).is_err());
 }

@@ -40,19 +40,14 @@ func (q *Queries) DeleteNode(ctx context.Context, id string) (int64, error) {
 }
 
 const getConfig = `-- name: GetConfig :one
-SELECT ports_json, inventory_json FROM node_config WHERE node_id = $1
+SELECT ports_json FROM node_config WHERE node_id = $1
 `
 
-type GetConfigRow struct {
-	PortsJson     string
-	InventoryJson string
-}
-
-func (q *Queries) GetConfig(ctx context.Context, nodeID string) (GetConfigRow, error) {
+func (q *Queries) GetConfig(ctx context.Context, nodeID string) (string, error) {
 	row := q.db.QueryRow(ctx, getConfig, nodeID)
-	var i GetConfigRow
-	err := row.Scan(&i.PortsJson, &i.InventoryJson)
-	return i, err
+	var ports_json string
+	err := row.Scan(&ports_json)
+	return ports_json, err
 }
 
 const getCursor = `-- name: GetCursor :one
@@ -68,17 +63,16 @@ func (q *Queries) GetCursor(ctx context.Context) (int64, error) {
 }
 
 const getDesired = `-- name: GetDesired :one
-SELECT ports_json, inventory_json, updated_at, applied_at, attempted_at, last_error
+SELECT ports_json, updated_at, applied_at, attempted_at, last_error
 FROM node_desired_config WHERE node_id = $1
 `
 
 type GetDesiredRow struct {
-	PortsJson     string
-	InventoryJson string
-	UpdatedAt     string
-	AppliedAt     string
-	AttemptedAt   string
-	LastError     string
+	PortsJson   string
+	UpdatedAt   string
+	AppliedAt   string
+	AttemptedAt string
+	LastError   string
 }
 
 func (q *Queries) GetDesired(ctx context.Context, nodeID string) (GetDesiredRow, error) {
@@ -86,7 +80,6 @@ func (q *Queries) GetDesired(ctx context.Context, nodeID string) (GetDesiredRow,
 	var i GetDesiredRow
 	err := row.Scan(
 		&i.PortsJson,
-		&i.InventoryJson,
 		&i.UpdatedAt,
 		&i.AppliedAt,
 		&i.AttemptedAt,
@@ -305,13 +298,12 @@ func (q *Queries) ListBuilds(ctx context.Context) ([]Build, error) {
 }
 
 const listConfigs = `-- name: ListConfigs :many
-SELECT node_id, ports_json, inventory_json FROM node_config
+SELECT node_id, ports_json FROM node_config
 `
 
 type ListConfigsRow struct {
-	NodeID        string
-	PortsJson     string
-	InventoryJson string
+	NodeID    string
+	PortsJson string
 }
 
 func (q *Queries) ListConfigs(ctx context.Context) ([]ListConfigsRow, error) {
@@ -323,7 +315,7 @@ func (q *Queries) ListConfigs(ctx context.Context) ([]ListConfigsRow, error) {
 	var items []ListConfigsRow
 	for rows.Next() {
 		var i ListConfigsRow
-		if err := rows.Scan(&i.NodeID, &i.PortsJson, &i.InventoryJson); err != nil {
+		if err := rows.Scan(&i.NodeID, &i.PortsJson); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -335,7 +327,7 @@ func (q *Queries) ListConfigs(ctx context.Context) ([]ListConfigsRow, error) {
 }
 
 const listDesired = `-- name: ListDesired :many
-SELECT node_id, ports_json, inventory_json, updated_at, applied_at, attempted_at, last_error
+SELECT node_id, ports_json, updated_at, applied_at, attempted_at, last_error
 FROM node_desired_config
 `
 
@@ -351,7 +343,6 @@ func (q *Queries) ListDesired(ctx context.Context) ([]NodeDesiredConfig, error) 
 		if err := rows.Scan(
 			&i.NodeID,
 			&i.PortsJson,
-			&i.InventoryJson,
 			&i.UpdatedAt,
 			&i.AppliedAt,
 			&i.AttemptedAt,
@@ -544,29 +535,22 @@ func (q *Queries) SeedSyncState(ctx context.Context) error {
 }
 
 const setDesired = `-- name: SetDesired :exec
-INSERT INTO node_desired_config (node_id, ports_json, inventory_json, updated_at) VALUES ($1, $2, $3, $4)
+INSERT INTO node_desired_config (node_id, ports_json, updated_at) VALUES ($1, $2, $3)
 ON CONFLICT(node_id) DO UPDATE SET
     ports_json      = excluded.ports_json,
-    inventory_json  = excluded.inventory_json,
     updated_at      = excluded.updated_at,
     last_error      = ''
 `
 
 type SetDesiredParams struct {
-	NodeID        string
-	PortsJson     string
-	InventoryJson string
-	UpdatedAt     string
+	NodeID    string
+	PortsJson string
+	UpdatedAt string
 }
 
 // node_desired_config
 func (q *Queries) SetDesired(ctx context.Context, arg SetDesiredParams) error {
-	_, err := q.db.Exec(ctx, setDesired,
-		arg.NodeID,
-		arg.PortsJson,
-		arg.InventoryJson,
-		arg.UpdatedAt,
-	)
+	_, err := q.db.Exec(ctx, setDesired, arg.NodeID, arg.PortsJson, arg.UpdatedAt)
 	return err
 }
 
@@ -632,28 +616,21 @@ func (q *Queries) UpsertBuild(ctx context.Context, arg UpsertBuildParams) error 
 }
 
 const upsertConfig = `-- name: UpsertConfig :exec
-INSERT INTO node_config (node_id, ports_json, inventory_json, observed_at) VALUES ($1, $2, $3, $4)
+INSERT INTO node_config (node_id, ports_json, observed_at) VALUES ($1, $2, $3)
 ON CONFLICT(node_id) DO UPDATE SET
     ports_json     = excluded.ports_json,
-    inventory_json = excluded.inventory_json,
     observed_at    = excluded.observed_at
 `
 
 type UpsertConfigParams struct {
-	NodeID        string
-	PortsJson     string
-	InventoryJson string
-	ObservedAt    string
+	NodeID     string
+	PortsJson  string
+	ObservedAt string
 }
 
 // node_config
 func (q *Queries) UpsertConfig(ctx context.Context, arg UpsertConfigParams) error {
-	_, err := q.db.Exec(ctx, upsertConfig,
-		arg.NodeID,
-		arg.PortsJson,
-		arg.InventoryJson,
-		arg.ObservedAt,
-	)
+	_, err := q.db.Exec(ctx, upsertConfig, arg.NodeID, arg.PortsJson, arg.ObservedAt)
 	return err
 }
 

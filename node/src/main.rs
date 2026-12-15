@@ -50,8 +50,6 @@ const MGMT_PORT: u16 = 80;
 struct Config {
     #[serde(default)]
     ports: BTreeMap<u16, String>,
-    #[serde(default)]
-    inventory: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -82,7 +80,6 @@ fn config_to_wire(cfg: &Config) -> wire::NodeConfig {
             .iter()
             .map(|(p, t)| (p.to_string(), t.clone()))
             .collect(),
-        inventory: cfg.inventory.clone(),
     }
 }
 
@@ -106,10 +103,7 @@ fn config_from_wire(wire: wire::NodeConfig) -> Result<Config, String> {
         validate_target(&target)?;
         ports.insert(port, target);
     }
-    Ok(Config {
-        ports,
-        inventory: wire.inventory,
-    })
+    Ok(Config { ports })
 }
 
 #[derive(Clone)]
@@ -260,11 +254,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 fn control_router(state: AppState) -> Router {
     let control = format!("/{NODE_ID}");
     let inventory = format!("/{NODE_ID}/inventory");
-    let sysinfo = format!("/{NODE_ID}/sysinfo");
     let router = Router::new()
         .route(&control, get(get_config).post(update_config))
-        .route(&inventory, get(get_inventory))
-        .route(&sysinfo, get(get_sysinfo));
+        .route(&inventory, get(get_inventory));
     #[cfg(feature = "debug-logging")]
     let router = router.layer(axum::middleware::from_fn(log_request));
     router.with_state(state)
@@ -303,23 +295,6 @@ async fn read_host<T: Send + 'static>(read: fn() -> T) -> Result<T, StatusCode> 
 
 async fn get_inventory() -> Result<Json<host::Inventory>, StatusCode> {
     read_host(host::inventory).await.map(Json)
-}
-
-async fn get_sysinfo(State(state): State<AppState>) -> Json<BTreeMap<String, String>> {
-    let sources = state.config.read().await.inventory.clone();
-    let refs: Vec<&str> = sources.iter().map(String::as_str).collect();
-    Json(read_sources(&refs))
-}
-
-fn read_sources(paths: &[&str]) -> BTreeMap<String, String> {
-    paths
-        .iter()
-        .filter_map(|p| {
-            std::fs::read_to_string(p)
-                .ok()
-                .map(|content| ((*p).to_string(), content))
-        })
-        .collect()
 }
 
 async fn update_config(

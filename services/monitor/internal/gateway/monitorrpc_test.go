@@ -179,7 +179,7 @@ func TestGetNodePendingTracksDivergence(t *testing.T) {
 	if err := s.UpsertNodes(ctx, []model.NodeRecord{rec("n1", "aaaa.onion", "active")}); err != nil {
 		t.Fatal(err)
 	}
-	want := model.NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3000"}, Inventory: []string{"a", "b"}}
+	want := model.NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3000"}}
 	if err := s.SetDesired(ctx, "n1", want); err != nil {
 		t.Fatal(err)
 	}
@@ -195,12 +195,12 @@ func TestGetNodePendingTracksDivergence(t *testing.T) {
 	if !pending() {
 		t.Fatal("never observed: want pending")
 	}
-	diverged := model.NodeConfig{Ports: want.Ports, Inventory: []string{"b", "a"}}
+	diverged := model.NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3001"}}
 	if err := s.RecordConfig(ctx, "n1", diverged); err != nil {
 		t.Fatal(err)
 	}
 	if !pending() {
-		t.Fatal("reordered inventory: want pending")
+		t.Fatal("different target: want pending")
 	}
 	if err := s.RecordConfig(ctx, "n1", want); err != nil {
 		t.Fatal(err)
