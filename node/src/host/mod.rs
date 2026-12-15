@@ -256,9 +256,10 @@ fn disks() -> Vec<Disk> {
 }
 
 /// Keeps one entry per block device: a device mounted several times (subvolumes, bind
-/// mounts) is listed once, at its shortest mount point.
+/// mounts) is listed once, at its shortest mount point. A size of 0 means the mount could not
+/// be read.
 fn volumes(mut found: Vec<Disk>) -> Vec<Disk> {
-    found.retain(|d| backend::is_volume(&d.device));
+    found.retain(|d| d.total_bytes > 0 && backend::is_volume(&d.device));
     found.sort_by(|a, b| {
         (&a.device, a.mount_point.len(), &a.mount_point).cmp(&(
             &b.device,
@@ -358,9 +359,16 @@ mod tests {
         let d = |device: &str, mount: &str| Disk {
             device: device.into(),
             mount_point: mount.into(),
+            total_bytes: 1,
             ..Default::default()
         };
+        let unreadable = |device: &str, mount: &str| Disk {
+            total_bytes: 0,
+            ..d(device, mount)
+        };
         let got = volumes(vec![
+            unreadable("/dev/sda2", "/a"),
+            unreadable("/dev/sdb1", "/run/media/other/usb"),
             d("/dev/sda2", "/var/home"),
             d("overlay", "/"),
             d("/dev/sda2", "/var"),

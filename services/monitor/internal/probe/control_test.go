@@ -73,3 +73,26 @@ func TestGetSysInfoReadsHealth(t *testing.T) {
 		t.Fatalf("sysinfo = %+v", si)
 	}
 }
+
+func TestNodeErrorBodyIsCleaned(t *testing.T) {
+	c := controllerFor(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		io.WriteString(w, "\x1b]0;title\x07\x1b[2J"+strings.Repeat("a", 10_000))
+	})
+	ctx := context.Background()
+	for name, call := range map[string]func() error{
+		"inventory": func() error { _, err := c.GetInventory(ctx, "n1"); return err },
+		"sysinfo":   func() error { _, err := c.GetSysInfo(ctx, "n1"); return err },
+		"config":    func() error { _, err := c.GetConfig(ctx, "n1"); return err },
+		"push":      func() error { _, err := c.PushConfig(ctx, "n1", model.NodeConfig{}); return err },
+	} {
+		var nr *model.NodeRejected
+		if err := call(); !errors.As(err, &nr) {
+			t.Errorf("%s: err = %v, want NodeRejected", name, err)
+			continue
+		}
+		if strings.ContainsAny(nr.Body, "\x1b\x07") || len(nr.Body) > 256 || !strings.HasPrefix(nr.Body, "]0;title[2J") {
+			t.Errorf("%s: body of %d bytes = %.40q", name, len(nr.Body), nr.Body)
+		}
+	}
+}

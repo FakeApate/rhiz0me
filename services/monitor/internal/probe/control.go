@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/model"
@@ -91,7 +90,7 @@ func (c *Controller) PushConfig(ctx context.Context, id string, cfg model.NodeCo
 
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode != http.StatusOK {
-		return model.NodeConfig{}, &model.NodeRejected{Status: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
+		return model.NodeConfig{}, model.NewNodeRejected(resp.StatusCode, raw)
 	}
 	var saved model.NodeConfig
 	if err := json.Unmarshal(raw, &saved); err != nil || len(saved.Ports) == 0 {
@@ -151,7 +150,7 @@ func (c *Controller) getJSON(ctx context.Context, id, suffix string, out any) er
 		return fmt.Errorf("%w: %v", model.ErrNodeUnreachable, err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return &model.NodeRejected{Status: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
+		return model.NewNodeRejected(resp.StatusCode, raw)
 	}
 	if err := json.Unmarshal(raw, out); err != nil {
 		return fmt.Errorf("decode node response: %w", err)
@@ -176,7 +175,7 @@ func (c *Controller) GetConfig(ctx context.Context, id string) (model.NodeConfig
 
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
 	if resp.StatusCode != http.StatusOK {
-		return model.NodeConfig{}, &model.NodeRejected{Status: resp.StatusCode, Body: strings.TrimSpace(string(raw))}
+		return model.NodeConfig{}, model.NewNodeRejected(resp.StatusCode, raw)
 	}
 	var cfg model.NodeConfig
 	if err := json.Unmarshal(raw, &cfg); err != nil {

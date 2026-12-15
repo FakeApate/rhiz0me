@@ -26,7 +26,6 @@ use tor_keymgr::config::ArtiKeystoreKind;
 use tor_proto::stream::IncomingStreamRequest;
 
 mod features;
-#[allow(dead_code)]
 mod host;
 mod wire;
 
