@@ -111,11 +111,12 @@ Read [`AGENTS.md`](AGENTS.md) before changing a seam. The load-bearing invariant
 
 The repo style is terse, declarative, present tense. No em-dashes in prose or comments (use a comma,
 semicolon, or period); `scripts/comment-lint.sh` blocks them on added lines. Comments explain the
-non-obvious *why*; rationale that belongs in architecture prose lives in `docs/` and the ADRs.
+non-obvious *why*; rationale lives in `docs/architecture/`.
 `scripts/comment-lint.sh` also warns on history narration ("no longer", "used to", "anymore").
 
-Docs chapters carry a `**Status:**` line. ADRs follow MADR-lite and are linked from
-`docs/architecture/09_architecture_decisions.md`.
+Docs chapters carry a `**Status:**` line. An ADR holds a title, a status, and the
+decision in one or two sentences; its context and design go in the matching chapter. Every ADR is
+linked from `docs/architecture/09_architecture_decisions.md`.
 
 ## Commits and releases
 

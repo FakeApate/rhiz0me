@@ -270,7 +270,7 @@ func TestJobManagerDepositsAfterCommit(t *testing.T) {
 	}
 }
 
-// TestRunDepositFailureMarksJobFailedButKeepsRecord pins the ADR 0006 ordering: the
+// TestRunDepositFailureMarksJobFailedButKeepsRecord pins the deposit order: the
 // credential is deposited only after the node is recorded, so a failed deposit leaves
 // the Trust DB record in place and says so.
 func TestRunDepositFailureMarksJobFailedButKeepsRecord(t *testing.T) {
