@@ -10,6 +10,14 @@ fn rustls_crypto_provider_is_installed() {
     assert!(rustls::crypto::CryptoProvider::get_default().is_some());
 }
 
+#[test]
+fn tor_buffers_are_limited() {
+    let mut builder = TorClientConfig::builder();
+    limit_tor_memory(&mut builder);
+    let config = format!("{:?}", builder.build().unwrap());
+    assert!(config.contains("268435456"), "{config}");
+}
+
 fn temp_state() -> AppState {
     AppState {
         config: Arc::new(RwLock::new(Config::default())),

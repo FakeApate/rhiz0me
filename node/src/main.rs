@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::str::FromStr as _;
 use std::sync::Arc;
 
-use arti_client::config::CfgPath;
+use arti_client::config::{CfgPath, TorClientConfigBuilder};
 use arti_client::{TorClient, TorClientConfig};
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -44,6 +44,8 @@ const CLIENT_AUTH_PUB: &str = include_str!("../tests/fixtures/hs_client_auth.pub
 const NODE_ID: &str = env!("NODE_ID");
 
 const MGMT_PORT: u16 = 80;
+
+const TOR_MEMORY_LIMIT: usize = 256 << 20;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct Config {
@@ -144,6 +146,12 @@ fn report_fatal(e: Box<dyn std::error::Error>) {
 #[cfg(not(feature = "debug-logging"))]
 fn report_fatal(_e: Box<dyn std::error::Error>) {}
 
+// By default arti sizes this from the host's memory, up to 8 GiB. Above the limit it closes the
+// connections that hold the oldest data.
+fn limit_tor_memory(config: &mut TorClientConfigBuilder) {
+    config.system().memory().max(TOR_MEMORY_LIMIT);
+}
+
 async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let expanded = keyfmt::identity_from_secret_bytes(KEY_BYTES)
         .expect("invalid key bytes in hs_identity.key");
@@ -154,6 +162,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     host::resolve_user();
     let (ram_dir, _lock) = host::runtime_dir(NODE_ID)?;
     let mut config_builder = TorClientConfig::builder();
+    limit_tor_memory(&mut config_builder);
     let storage = config_builder.storage();
     storage.cache_dir(CfgPath::new_literal(ram_dir.join("cache")));
     storage.state_dir(CfgPath::new_literal(ram_dir.join("state")));

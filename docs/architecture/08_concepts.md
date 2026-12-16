@@ -88,6 +88,13 @@ recreates on start. A restart loses the config, so the `Monitor` re-pushes desir
 next successful probe. The vault holds the only durable per-node secret, and it lives outside
 the node.
 
+## Memory limit
+
+Tor traffic waits in the node's memory when the other side reads slowly. The node caps these
+buffers at about 256 MiB. Above the cap arti closes the connections that hold the oldest data
+until the total is below 75% of it, so a client that stops reading loses its connection and the
+host keeps its memory. The cap does not cover the rest of the process.
+
 ## Config push and reconciliation
 
 The `Monitor` is the durable source of intent for a node's config (`ports`).
