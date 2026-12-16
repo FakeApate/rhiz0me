@@ -162,6 +162,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .keystore()
         .primary()
         .kind(ExplicitOrAuto::Explicit(ArtiKeystoreKind::Ephemeral));
+    // arti keeps spare exit circuits ready below this many open circuits. The node never opens
+    // an exit stream.
+    config_builder.preemptive_circuits().disable_at_threshold(0);
     let config = config_builder.build()?;
 
     let client = TorClient::create_bootstrapped(config).await?;
