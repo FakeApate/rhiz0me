@@ -18,7 +18,8 @@ restricted discovery.
 
 The node is diskless. Config lives in RAM, and the Tor cache and state live under an ephemeral
 runtime directory recreated on each start. The `Monitor` re-pushes desired config after a
-restart.
+restart. A node holds a lock file beside that directory while it runs, so a second start of the same
+node for the same user exits with status 1 and leaves the running one alone.
 
 ## Host facts
 

@@ -1,5 +1,7 @@
 //! The Linux backend.
 
+use std::fs::File;
+use std::io;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -7,17 +9,24 @@ use sysinfo::{LoadAvg, System};
 
 /// Creates the empty private directory for Tor's working files, in memory when the host
 /// offers it.
-pub fn runtime_dir(node_id: &str) -> PathBuf {
+///
+/// It fails while another instance of this node runs: both would share the directory and the
+/// onion address. The returned file holds that lock until it is dropped. It lies beside the
+/// directory, which each start deletes.
+pub fn runtime_dir(node_id: &str) -> io::Result<(PathBuf, File)> {
     let base = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_dir())
         .or_else(|| Some(PathBuf::from("/dev/shm")).filter(|p| p.is_dir()))
         .unwrap_or_else(std::env::temp_dir);
+    let lock = File::create(base.join(format!(".node-{node_id}.lock")))?;
+    lock.try_lock()
+        .map_err(|e| io::Error::other(format!("another instance of this node may run: {e}")))?;
     let dir = base.join(format!(".node-{node_id}"));
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::create_dir_all(&dir);
     let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
-    dir
+    Ok((dir, lock))
 }
 
 /// The effective user id of the process.
@@ -112,12 +121,40 @@ mod tests {
 
     #[test]
     fn runtime_dir_is_private_and_empty() {
-        let dir = runtime_dir("host-test");
+        let (dir, lock) = runtime_dir("host-test").unwrap();
         std::fs::write(dir.join("stale"), "x").unwrap();
-        let dir = runtime_dir("host-test");
+        lock.unlock().unwrap(); // not drop: the child of another test may hold a copy
+        let (dir, _lock) = runtime_dir("host-test").unwrap();
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
         let mode = std::fs::metadata(&dir).unwrap().permissions().mode();
         assert_eq!(mode & 0o777, 0o700);
-        std::fs::remove_dir_all(dir).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::remove_file(dir.with_extension("lock")).unwrap();
+    }
+
+    #[test]
+    fn a_second_instance_is_refused_and_leaves_the_first_alone() {
+        let (dir, lock) = runtime_dir("lock-test").unwrap();
+        std::fs::write(dir.join("state"), "x").unwrap();
+        assert!(runtime_dir("lock-test").is_err(), "two instances run");
+        assert!(
+            dir.join("state").exists(),
+            "the running node lost its files"
+        );
+        assert!(
+            runtime_dir("lock-test-other").is_ok(),
+            "blocks another node"
+        );
+
+        lock.unlock().unwrap(); // not drop: the child of another test may hold a copy
+        assert!(
+            runtime_dir("lock-test").is_ok(),
+            "a stopped node cannot restart"
+        );
+        for id in ["lock-test", "lock-test-other"] {
+            let dir = dir.with_file_name(format!(".node-{id}"));
+            std::fs::remove_dir_all(&dir).unwrap();
+            std::fs::remove_file(dir.with_extension("lock")).unwrap();
+        }
     }
 }
