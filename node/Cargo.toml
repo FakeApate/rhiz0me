@@ -40,7 +40,7 @@ default = []
 debug-logging = ["dep:tracing", "dep:tracing-subscriber"]
 
 [profile.release]
-opt-level      = "z"
+opt-level      = "s" # "z" saves 5% size and doubles the CPU time per byte sent
 lto            = "fat"
 codegen-units  = 1
 strip          = true
