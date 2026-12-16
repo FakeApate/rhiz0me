@@ -104,13 +104,18 @@ const (
 	hostReadLimit   = 1 << 20
 )
 
-// GetSysInfo reads the node's host telemetry live.
+// GetSysInfo reads the node's host telemetry live and records it, so later reads of the
+// node do not return the older values of the last probe.
 func (c *Controller) GetSysInfo(ctx context.Context, id string) (model.SysInfo, error) {
 	var p model.HealthPayload
 	if err := c.getJSON(ctx, id, "", &p); err != nil {
 		return model.SysInfo{}, err
 	}
-	return p.SysInfo(), nil
+	si := p.SysInfo()
+	if err := c.store.RecordSysInfo(ctx, id, si); err != nil {
+		return model.SysInfo{}, err
+	}
+	return si, nil
 }
 
 // GetInventory reads the node's hardware inventory live.
