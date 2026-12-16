@@ -104,7 +104,7 @@ type downloadDialog struct {
 	busy    bool
 	cancel  context.CancelFunc
 	err     string
-	done    string // the downloaded binary's path; the dialog then waits for a key
+	done    string // the downloaded binary's path; the dialog then waits for a key or a click
 }
 
 func newDownloadDialog(f *client.Client, n console.NodeView) *downloadDialog {
@@ -130,6 +130,11 @@ func (d *downloadDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return d, nil
 		}
 		d.done = msg.bin
+		return d, nil
+	case tea.MouseClickMsg:
+		if d.done != "" {
+			return d, closeOverlay
+		}
 		return d, nil
 	case tea.KeyPressMsg:
 		switch {
@@ -205,7 +210,7 @@ func downloadErrText(err error) string {
 func (d *downloadDialog) View() tea.View {
 	if d.done != "" {
 		return tea.NewView(okStyle.Render("downloaded and verified") + "\n" + lipgloss.Wrap(d.done, 70, "/") +
-			"\n\n" + faintStyle.Render("any key closes"))
+			"\n\n" + faintStyle.Render("any key or click closes"))
 	}
 	s := "Folder for node and manifest.json\n" + d.input.View() + "\n"
 	switch {

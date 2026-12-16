@@ -10,19 +10,20 @@ per-node state, and per node the Ports, Inventory, Sysinfo, Health and Events su
 Builds, and one tab per opened build, which keeps following its log while hidden. Keys: `tab` and
 `shift+tab` cycle the tabs, `ctrl+w` closes a build tab once its log is no longer followed, `E` and
 `b` jump to the Events and Builds tabs from anywhere (`b` reloads the list), `m` mints a node from
-anywhere and opens its build tab. `enter`, `→` and `l` open a node's detail, `esc`, `q`, `←` and
-`h` go back (on a build tab `esc` and `q` close it), `[`, `]` and `1`-`5` switch the detail's
-sub-tabs, `ctrl+d` and `ctrl+u` page by half a screen, `ctrl+f` and `ctrl+b` by a whole one,
-`shift+←` and `shift+→` scroll a pane sideways, `/` filters, `r` on Builds reloads the list,
-`o` on Events jumps to an event's node, `enter` on a succeeded build tab opens its node. On the Dashboard `d` downloads the
-node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits. On the
-Ports sub-tab `a` adds, `e` edits, `x` removes, `u` undoes one change, `U` undoes all and `p` pushes
-the staged edits. Inventory lists the node's hardware and is read when the sub-tab first opens;
-Sysinfo lists the values of the last probe or live read. `r` reads either one live. A value the host cannot
-supply shows as `not available`.
-The mouse works too: click a tab to focus it (middle click closes a build tab), click a row to
-select it, and scroll the wheel over a pane. The CLI exposes the same operations for
-scripts and remote shells.
+anywhere and opens its build tab. `enter`, `→` and `l` open a node's detail, `esc`, `q`, `←` and `h`
+go back (on a build tab `esc` and `q` close it), `[`, `]` and `1`-`5` switch the detail's sub-tabs,
+`ctrl+d` and `ctrl+u` page by half a screen, `ctrl+f` and `ctrl+b` by a whole one, `shift+←` and
+`shift+→` scroll a pane sideways, `/` filters, `r` on Builds reloads the list, `o` on Events jumps
+to an event's node, `enter` on a succeeded build tab opens its node. On the Dashboard `d` downloads
+the node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits, and
+so does a second `esc` or `q` when there is nothing left to go back from. On the Ports sub-tab `a`
+adds, `e` edits, `x` removes, `u` undoes one change, `U` undoes all and `p` pushes the staged edits.
+Inventory lists the node's hardware and is read when the sub-tab first opens; Sysinfo lists the
+values of the last probe or live read. `r` reads either one live. A value the host cannot supply
+shows as `not available`.
+The mouse works too: click a tab to focus it (middle click closes a build tab), click a sub-tab or
+a row to select it, click to close the help or a download result, and scroll the wheel over a pane.
+The CLI exposes the same operations for scripts and remote shells.
 
 ## Configuration
 

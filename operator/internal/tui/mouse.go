@@ -24,6 +24,9 @@ func (a app) layout() (tabBarH, listW int, wide bool) {
 
 func (a *app) handleMouse(msg tea.MouseMsg) tea.Cmd {
 	if a.overlay != nil {
+		if _, ok := msg.(tea.MouseClickMsg); ok {
+			return a.updateOverlay(msg)
+		}
 		return nil
 	}
 	switch m := msg.(type) {
@@ -80,6 +83,16 @@ func (a *app) click(x, y int, btn tea.MouseButton) tea.Cmd {
 			}
 		} else if h.selected != "" {
 			h.setFocus(paneDetail)
+			if y == barH+subTabLine {
+				left := 1 // the pane border
+				if wide {
+					left += listW
+				}
+				if t, ok := subTabAt(x - left); ok {
+					h.detail.setTab(t)
+				}
+				return nil
+			}
 			if r, ok := tableRow(h.detail.table, y-barH-h.detail.tableTop()); ok {
 				h.detail.table.SetCursor(r)
 			}
@@ -151,6 +164,23 @@ func (h homeModel) inList(x, listW int, wide bool) bool {
 		return x < listW
 	}
 	return h.focus == paneList
+}
+
+// subTabLine is the detail's sub-tab bar below the tab bar: border and node line above it.
+const subTabLine = 2
+
+// subTabAt maps x, counted from the start of the sub-tab bar, to the tab drawn there. Each
+// label has one cell on either side, then a gap.
+func subTabAt(x int) (tab, bool) {
+	left := 0
+	for t := range tabCount {
+		w := lipgloss.Width(t.String()) + 2
+		if x >= left && x < left+w {
+			return t, true
+		}
+		left += w + 1
+	}
+	return 0, false
 }
 
 // tableTop is the detail table's header line below the tab bar: border, node line and

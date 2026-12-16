@@ -504,9 +504,70 @@ func TestDashboardBackLadder(t *testing.T) {
 	if a.home.filter.Value() != "" {
 		t.Fatal("q should clear the filter")
 	}
-	a, cmd := send(a, press("q"))
-	if cmd != nil || a.home.focus != paneList || a.active != tabDashboard {
-		t.Fatal("q on a bare list should do nothing")
+	a, _ = send(a, press("q"))
+	if a.home.focus != paneList || a.active != tabDashboard || !strings.Contains(plain(a), closeHint) {
+		t.Fatal("q on a bare list should only show the close hint")
+	}
+}
+
+func quits(cmd tea.Cmd) bool {
+	if cmd == nil {
+		return false
+	}
+	done := make(chan tea.Msg, 1)
+	go func() { done <- cmd() }()
+	select {
+	case msg := <-done:
+		_, ok := msg.(tea.QuitMsg)
+		return ok
+	case <-time.After(200 * time.Millisecond): // a timer is not a quit
+		return false
+	}
+}
+
+func TestSecondEscCloses(t *testing.T) {
+	for _, top := range []int{tabDashboard, tabEventsLog, tabBuildsList} {
+		a := mouseApp(t, 120, 30, "n1")
+		a.active = top
+		a, cmd := send(a, press("esc"))
+		if quits(cmd) || !strings.Contains(plain(a), closeHint) {
+			t.Fatalf("tab %d: the first esc should only show the hint:\n%s", top, plain(a))
+		}
+		if _, cmd = send(a, press("esc")); !quits(cmd) {
+			t.Fatalf("tab %d: the second esc should quit", top)
+		}
+	}
+}
+
+func TestCloseHintDisarms(t *testing.T) {
+	for name, between := range map[string]func(a app) tea.Msg{
+		"another key":   func(app) tea.Msg { return press("down") },
+		"the timeout":   func(a app) tea.Msg { return clearFlashMsg{seq: a.flashSeq} },
+		"other message": func(app) tea.Msg { return flashMsg{text: "pushed"} },
+	} {
+		a := mouseApp(t, 120, 30, "n1")
+		a, _ = send(a, press("esc"))
+		a, _ = send(a, between(a))
+		if strings.Contains(plain(a), closeHint) {
+			t.Errorf("%s: the hint is still shown", name)
+		}
+		if _, cmd := send(a, press("esc")); quits(cmd) {
+			t.Errorf("%s: esc quit without a hint on screen", name)
+		}
+	}
+}
+
+func TestSecondEscAsksOnStagedEdits(t *testing.T) {
+	a := mouseApp(t, 120, 30, "n1")
+	a.home.detail.stage = newStaged(*a.home.node())
+	_ = a.home.detail.stage.setPort("8080", "h:1", 80)
+	a, cmd := send(a, press("esc"), press("esc"))
+	if quits(cmd) {
+		t.Fatal("quit with unsent edits")
+	}
+	a, _ = send(a, cmd())
+	if _, ok := a.overlay.(confirmDialog); !ok {
+		t.Fatalf("overlay %v, want the discard question", a.overlay)
 	}
 }
 
@@ -650,6 +711,30 @@ func TestClickDetailRowFocusesDetail(t *testing.T) {
 	}
 }
 
+func TestClickDetailTabSwitches(t *testing.T) {
+	for _, w := range []int{120, 80} { // the detail beside the list, then in its place
+		a := mouseApp(t, w, 30, "n1")
+		a, _ = send(a, press("enter"))
+		y := lineOf(t, a, "Inventory")
+		line := strings.Split(plain(a), "\n")[y]
+		for want := tabCount - 1; want >= 0; want-- {
+			name := want.String()
+			x := lipgloss.Width(line[:strings.Index(line, name)])
+			for _, at := range []int{x - 1, x + lipgloss.Width(name)} { // both edges of the label
+				a.home.detail.setTab((want + 1) % tabCount)
+				a = click(a, at, y, tea.MouseLeft)
+				if a.home.detail.tab != want {
+					t.Errorf("width %d: click at %d shows %s, want %s", w, at, a.home.detail.tab, name)
+				}
+			}
+		}
+		a = click(a, w-3, y, tea.MouseLeft) // right of the last label
+		if a.home.detail.tab != 0 {
+			t.Errorf("width %d: a click beside the tabs switched to %s", w, a.home.detail.tab)
+		}
+	}
+}
+
 func TestClickTabSwitches(t *testing.T) {
 	a := mouseApp(t, 120, 30, "n1")
 	x := lipgloss.Width("Dashboard") + 4 + 1 // inside "Events"
@@ -728,6 +813,29 @@ func TestClickUnderOverlayIgnored(t *testing.T) {
 	a, _ = send(a, tea.MouseWheelMsg{X: 5, Y: 6, Button: tea.MouseWheelDown})
 	if a.overlay == nil || a.home.list.Cursor() != 0 {
 		t.Fatalf("overlay %v, cursor %d", a.overlay, a.home.list.Cursor())
+	}
+}
+
+func TestClickClosesNotices(t *testing.T) {
+	for name, tc := range map[string]struct {
+		o      overlay
+		closes bool
+	}{
+		"help":            {newHelpOverlay(newKeyMap(), 30), true},
+		"download result": {&downloadDialog{done: "/tmp/node"}, true},
+		"download form":   {newDownloadDialog(nil, console.NodeView{ID: "n1"}), false},
+		"confirm":         {confirmDialog{question: "sure?"}, false},
+		"revoke":          {&revokeDialog{id: "n1"}, false},
+	} {
+		a := mouseApp(t, 120, 30, "n1", "n2").withOverlay(tc.o)
+		a, cmd := send(a, tea.MouseClickMsg{X: 5, Y: 6, Button: tea.MouseLeft})
+		a = runAllCmds(a, cmd)
+		if closed := a.overlay == nil; closed != tc.closes {
+			t.Errorf("%s: closed = %v, want %v", name, closed, tc.closes)
+		}
+		if a.home.list.Cursor() != 0 {
+			t.Errorf("%s: the click reached the list below", name)
+		}
 	}
 }
 

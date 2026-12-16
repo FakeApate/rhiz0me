@@ -11,7 +11,7 @@ import (
 )
 
 // overlay is a dialog drawn over the current screen. While one is open it receives
-// every key; it closes itself by returning closeOverlay as a command.
+// every key and click; it closes itself by returning closeOverlay as a command.
 type overlay interface {
 	tea.Model
 	title() string
@@ -52,7 +52,7 @@ type helpGroup struct {
 }
 
 // helpOverlay lists every key by screen in columns that fit the terminal height; any key
-// closes it.
+// or click closes it.
 type helpOverlay struct {
 	groups []helpGroup
 	height int // rows available for the columns
@@ -76,7 +76,8 @@ func newHelpOverlay(k keyMap, h int) helpOverlay {
 func (o helpOverlay) Init() tea.Cmd { return nil }
 
 func (o helpOverlay) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if _, ok := msg.(tea.KeyPressMsg); ok {
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg:
 		return o, closeOverlay
 	}
 	return o, nil

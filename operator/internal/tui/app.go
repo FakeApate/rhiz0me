@@ -38,6 +38,8 @@ func Run(ctx context.Context, d Deps) error {
 
 const flashDuration = 5 * time.Second
 
+const closeHint = "press esc again to close"
+
 // updateMsg says the core's state changed.
 type updateMsg struct{}
 
@@ -64,6 +66,7 @@ type app struct {
 	flashText string
 	flashErr  bool
 	flashSeq  int
+	closing   bool // closeHint is on screen: the next Back key quits
 }
 
 func newApp(d Deps) app {
@@ -92,6 +95,7 @@ func tick() tea.Cmd {
 func (a *app) flash(msg string, isErr bool) tea.Cmd {
 	a.flashSeq++
 	a.flashText, a.flashErr = msg, isErr
+	a.closing = false
 	seq := a.flashSeq
 	return tea.Tick(flashDuration, func(time.Time) tea.Msg { return clearFlashMsg{seq: seq} })
 }
@@ -167,7 +171,7 @@ func (a app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = a.pushDone(msg)
 	case clearFlashMsg:
 		if msg.seq == a.flashSeq {
-			a.flashText = ""
+			a.flashText, a.closing = "", false
 		}
 	case closeOverlayMsg:
 		a.overlay = nil
@@ -247,16 +251,38 @@ func (a *app) openNode(m openNodeMsg) tea.Cmd {
 	return nil
 }
 
+// quit asks first when edits are staged, even over an overlay; over the ask itself it
+// quits, and without staged edits it always quits.
+func (a *app) quit() tea.Cmd {
+	_, asking := a.overlay.(confirmDialog)
+	if n := a.home.detail.stagedCount(); n > 0 && !asking {
+		return confirm(fmt.Sprintf("discard %d unsent changes?", n), tea.Quit)
+	}
+	return tea.Quit
+}
+
+// canGoBack is whether the Back key has something to close or leave on the active tab.
+func (a app) canGoBack() bool {
+	switch a.active {
+	case tabDashboard:
+		h := a.home
+		return h.detail.paneOpen || h.focus == paneDetail || h.filter.Value() != ""
+	case tabEventsLog:
+		return a.events.paneOpen || a.events.filter.Value() != ""
+	case tabBuildsList:
+		return false
+	}
+	return true // a build tab closes
+}
+
 func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	closing := a.closing
+	if closing { // any key takes the hint away
+		a.flashText, a.closing = "", false
+	}
 	switch {
 	case key.Matches(msg, a.keys.Quit):
-		// ctrl+c asks first when edits are staged, even over an overlay; over the ask
-		// itself it quits, and without staged edits it always quits.
-		_, asking := a.overlay.(confirmDialog)
-		if n := a.home.detail.stagedCount(); n > 0 && !asking {
-			return confirm(fmt.Sprintf("discard %d unsent changes?", n), tea.Quit)
-		}
-		return tea.Quit
+		return a.quit()
 	case a.overlay != nil:
 		return a.updateOverlay(msg)
 	case a.tabs()[a.active].typing():
@@ -264,6 +290,13 @@ func (a *app) handleKey(msg tea.KeyPressMsg) tea.Cmd {
 			return a.events.update(msg, a.keys)
 		}
 		return a.home.update(msg, a.keys)
+	case key.Matches(msg, a.keys.Back) && !a.canGoBack():
+		if closing {
+			return a.quit()
+		}
+		cmd := a.flash(closeHint, false)
+		a.closing = true
+		return cmd
 	case key.Matches(msg, a.keys.Help):
 		*a = a.withOverlay(newHelpOverlay(a.keys, a.height))
 		return nil
