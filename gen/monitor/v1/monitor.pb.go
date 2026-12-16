@@ -1406,7 +1406,7 @@ func (x *NodeConfig) GetPorts() map[string]string {
 	return nil
 }
 
-// SysInfo is the host telemetry a node reports. An unset field is a value the host cannot supply.
+// SysInfo is the telemetry a node reports about its host and itself. An unset field is a value the host cannot supply.
 type SysInfo struct {
 	state          protoimpl.MessageState `protogen:"open.v1"`
 	UptimeS        *int64                 `protobuf:"varint,1,opt,name=uptime_s,json=uptimeS,proto3,oneof" json:"uptime_s,omitempty"`
@@ -1420,8 +1420,10 @@ type SysInfo struct {
 	SwapTotalBytes *uint64                `protobuf:"varint,10,opt,name=swap_total_bytes,json=swapTotalBytes,proto3,oneof" json:"swap_total_bytes,omitempty"`
 	SwapUsedBytes  *uint64                `protobuf:"varint,11,opt,name=swap_used_bytes,json=swapUsedBytes,proto3,oneof" json:"swap_used_bytes,omitempty"`
 	Temperatures   []*Temperature         `protobuf:"bytes,12,rep,name=temperatures,proto3" json:"temperatures,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The onion service state as the node rates it; empty when the node does not report one.
+	OnionStatus   string `protobuf:"bytes,13,opt,name=onion_status,json=onionStatus,proto3" json:"onion_status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SysInfo) Reset() {
@@ -1529,6 +1531,13 @@ func (x *SysInfo) GetTemperatures() []*Temperature {
 		return x.Temperatures
 	}
 	return nil
+}
+
+func (x *SysInfo) GetOnionStatus() string {
+	if x != nil {
+		return x.OnionStatus
+	}
+	return ""
 }
 
 type Temperature struct {
@@ -2474,7 +2483,7 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\n" +
 	"PortsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\tinventory\"\xc9\x04\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01J\x04\b\x02\x10\x03J\x04\b\x03\x10\x04J\x04\b\x04\x10\x05R\tinventory\"\xec\x04\n" +
 	"\aSysInfo\x12\x1e\n" +
 	"\buptime_s\x18\x01 \x01(\x03H\x00R\auptimeS\x88\x01\x01\x12\x19\n" +
 	"\x05load1\x18\x02 \x01(\x01H\x01R\x05load1\x88\x01\x01\x12\x19\n" +
@@ -2488,7 +2497,8 @@ const file_monitor_v1_monitor_proto_rawDesc = "" +
 	"\x10swap_total_bytes\x18\n" +
 	" \x01(\x04H\aR\x0eswapTotalBytes\x88\x01\x01\x12+\n" +
 	"\x0fswap_used_bytes\x18\v \x01(\x04H\bR\rswapUsedBytes\x88\x01\x01\x12;\n" +
-	"\ftemperatures\x18\f \x03(\v2\x17.monitor.v1.TemperatureR\ftemperaturesB\v\n" +
+	"\ftemperatures\x18\f \x03(\v2\x17.monitor.v1.TemperatureR\ftemperatures\x12!\n" +
+	"\fonion_status\x18\r \x01(\tR\vonionStatusB\v\n" +
 	"\t_uptime_sB\b\n" +
 	"\x06_load1B\b\n" +
 	"\x06_load5B\t\n" +

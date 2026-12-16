@@ -45,15 +45,22 @@ exchange; the `Node` pushes nothing.
   the next health read-back of the echoed `ports`. The Monitor persists the
   desired config and re-applies it on every successful probe, so a restart heals within one
   probe interval.
-- **Health (`GET /<id>`)** is a read-only snapshot of the current config plus host stats.
+- **Health (`GET /<id>`)** is a read-only snapshot of the current config, host stats and onion service
+  state.
 - **Inventory (`GET /<id>/inventory`)** reads the host's hardware and system. The Monitor requests
   it when the operator asks and does not store it.
 
 ## Health response
 
 `GET /<id>` returns the node's current config (`ports`), the OS user the process runs as (its
-numeric id until the node knows the name), and `stats`, the host values that change. The config
-half round-trips through `POST`.
+numeric id until the node knows the name), `stats`, the host values that change, and
+`onion_status`. The config half round-trips through `POST`.
+
+`onion_status` is how the node's Tor library rates its onion service: `running` when its
+introduction points and descriptor are good, `degraded_*`, `recovering` or `broken` when they are
+not. It explains a slow or flaky node. `bootstrapping` also shows for a moment each time the node
+uploads a new descriptor, and it stays reachable then. A node that cannot be reached cannot report
+its state.
 
 ## Absent values
 

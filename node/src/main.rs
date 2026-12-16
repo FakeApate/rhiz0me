@@ -20,6 +20,7 @@ use tor_cell::relaycell::msg::Connected;
 use tor_config::ExplicitOrAuto;
 use tor_hscrypto::pk::HsIdKeypair;
 use tor_hsservice::config::restricted_discovery::HsClientNickname;
+use tor_hsservice::status::State as OnionState;
 use tor_hsservice::{HsIdKeypairSpecifier, HsNickname, OnionServiceConfig, handle_rend_requests};
 use tor_keymgr::KeystoreSelector;
 use tor_keymgr::config::ArtiKeystoreKind;
@@ -57,6 +58,22 @@ struct HealthResponse {
     config: wire::NodeConfig,
     user: String,
     stats: host::Stats,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    onion_status: Option<&'static str>,
+}
+
+/// The wire name of an onion service state. arti may add states, and those have no name.
+fn onion_status(state: OnionState) -> Option<&'static str> {
+    Some(match state {
+        OnionState::Shutdown => "shutdown",
+        OnionState::Bootstrapping => "bootstrapping",
+        OnionState::DegradedReachable => "degraded_reachable",
+        OnionState::DegradedUnreachable => "degraded_unreachable",
+        OnionState::Running => "running",
+        OnionState::Recovering => "recovering",
+        OnionState::Broken => "broken",
+        _ => return None,
+    })
 }
 
 fn config_to_wire(cfg: &Config) -> wire::NodeConfig {
@@ -95,6 +112,7 @@ fn config_from_wire(wire: wire::NodeConfig) -> Result<Config, String> {
 #[derive(Clone)]
 struct AppState {
     config: Arc<RwLock<Config>>,
+    onion_state: Arc<dyn Fn() -> OnionState + Send + Sync>,
 }
 
 fn main() {
@@ -185,12 +203,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         .push((auth_nick, auth_pub));
     let svc_config = svc_builder.build()?;
 
-    let (_service, rend_requests) = client
+    let (service, rend_requests) = client
         .launch_onion_service(svc_config)?
         .expect("onion service was disabled in config");
 
     let state = AppState {
         config: Arc::new(RwLock::new(Config::default())),
+        onion_state: Arc::new(move || service.status().state()),
     };
     let control_app = control_router(state.clone());
 
@@ -270,6 +289,7 @@ async fn get_config(State(state): State<AppState>) -> Result<Json<HealthResponse
         config: wire,
         user: host::user(),
         stats: read_host(host::stats).await?,
+        onion_status: onion_status((state.onion_state)()),
     }))
 }
 

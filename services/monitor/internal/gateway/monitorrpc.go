@@ -206,7 +206,7 @@ func sysInfoToProto(si *model.SysInfo) *monitorv1.SysInfo {
 		Load1: si.Load1, Load5: si.Load5, Load15: si.Load15,
 		MemTotalBytes: si.MemTotalBytes, MemUsedBytes: si.MemUsedBytes,
 		SwapTotalBytes: si.SwapTotalBytes, SwapUsedBytes: si.SwapUsedBytes,
-		User: si.User,
+		User: si.User, OnionStatus: si.OnionStatus,
 	}
 	for _, t := range si.Temperatures {
 		out.Temperatures = append(out.Temperatures, &monitorv1.Temperature{Label: t.Label, Celsius: t.Celsius})

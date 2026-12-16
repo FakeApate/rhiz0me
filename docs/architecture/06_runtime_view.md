@@ -86,7 +86,7 @@ sequenceDiagram
   M->>TC: reach node (JSON over Tor)
   TC->>K: read client-auth credential (read-only)
   TC->>N: GET /<id> health check
-  N-->>TC: config + host stats (uptime, CPU, load, memory, temperatures)
+  N-->>TC: config + host stats (uptime, CPU, load, memory, temperatures) + onion service state
   TC-->>M: response
   M->>C: cache observed config, host telemetry, and health sample
   M->>C: read desired config (SQL)

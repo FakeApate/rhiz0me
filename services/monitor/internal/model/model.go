@@ -49,15 +49,17 @@ type Temperature struct {
 	Celsius float64 `json:"celsius"`
 }
 
-// SysInfo is the host telemetry the estate view shows.
+// SysInfo is the telemetry the estate view shows.
 type SysInfo struct {
 	HostStats
 	// User is the OS account the node process runs as.
 	User string `json:"user,omitempty"`
+	// OnionStatus is how the node rates its onion service; empty when it does not say.
+	OnionStatus string `json:"onion_status,omitempty"`
 }
 
-// HealthPayload is the node's GET /<id> response: its config, the account it runs as and
-// its host stats.
+// HealthPayload is the node's GET /<id> response: its config, the account it runs as,
+// its host stats and its onion service state.
 type HealthPayload struct {
 	// The ports the node currently has, reusing the generated NodeConfig
 	// so the shared fields never drift from the config push DTO.
@@ -66,6 +68,8 @@ type HealthPayload struct {
 	User string `json:"user"`
 	// Stats is nil when the node does not report typed stats.
 	Stats *HostStats `json:"stats,omitempty"`
+	// OnionStatus is empty when the node does not report it.
+	OnionStatus string `json:"onion_status,omitempty"`
 }
 
 // HealthSample is one reachability probe of a node, produced by the prober. It is

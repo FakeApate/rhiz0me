@@ -434,7 +434,7 @@ func RunContractTests(t *testing.T, s EstateStore, truncate func(context.Context
 
 	t.Run("SysInfoKeepsAbsentValues", func(t *testing.T) {
 		uptime, swap := int64(42), uint64(0)
-		if err := s.RecordSysInfo(ctx, "sys1", model.SysInfo{User: "node", HostStats: model.HostStats{
+		if err := s.RecordSysInfo(ctx, "sys1", model.SysInfo{User: "node", OnionStatus: "running", HostStats: model.HostStats{
 			UptimeS: &uptime, SwapTotalBytes: &swap,
 			Temperatures: []model.Temperature{{Label: "cpu", Celsius: 47.5}},
 		}}); err != nil {
@@ -447,8 +447,8 @@ func RunContractTests(t *testing.T, s EstateStore, truncate func(context.Context
 		if si.UptimeS == nil || *si.UptimeS != 42 || si.SwapTotalBytes == nil || *si.SwapTotalBytes != 0 {
 			t.Fatalf("set values lost: %+v", si)
 		}
-		if si.Load1 != nil || si.User != "node" {
-			t.Fatalf("load1 = %v, user = %q", si.Load1, si.User)
+		if si.Load1 != nil || si.User != "node" || si.OnionStatus != "running" {
+			t.Fatalf("load1 = %v, user = %q, onion status = %q", si.Load1, si.User, si.OnionStatus)
 		}
 		if len(si.Temperatures) != 1 || si.Temperatures[0] != (model.Temperature{Label: "cpu", Celsius: 47.5}) {
 			t.Fatalf("temperatures = %+v", si.Temperatures)

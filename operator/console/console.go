@@ -24,8 +24,13 @@ type ConfigView struct {
 // SysInfoView is the node's last-observed host telemetry. Present is false until the node
 // was probed.
 type SysInfoView struct {
-	Present bool
-	Facts   []Fact
+	Present     bool
+	Facts       []Fact
+	OnionStatus string // how the node rates its onion service; empty when it does not say
+}
+
+func newSysInfoView(si *monitorv1.SysInfo) SysInfoView {
+	return SysInfoView{Present: true, Facts: SysInfoFacts(si), OnionStatus: si.GetOnionStatus()}
 }
 
 // NodeView is the render-ready monitoring view of one node.
@@ -586,7 +591,7 @@ func nodeViewFromProto(n *monitorv1.Node) NodeView {
 	v.Pending = n.GetPending()
 	v.ConfigError = n.GetConfigError()
 	if si := n.GetSysinfo(); si != nil {
-		v.SysInfo = SysInfoView{Present: true, Facts: SysInfoFacts(si)}
+		v.SysInfo = newSysInfoView(si)
 	}
 	return v
 }
@@ -679,7 +684,7 @@ func (c *Core) RefreshSysInfo(ctx context.Context, id string) error {
 	}
 	c.mu.Lock()
 	if n, held := c.nodes[id]; held { // a removed node stays removed
-		n.SysInfo = SysInfoView{Present: true, Facts: SysInfoFacts(resp.GetSysinfo())}
+		n.SysInfo = newSysInfoView(resp.GetSysinfo())
 		c.nodes[id] = n
 	}
 	c.mu.Unlock()

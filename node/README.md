@@ -9,7 +9,8 @@ restricted discovery.
   points the build at them through `HS_KEY_PATH`, `HS_CLIENT_AUTH_PATH`, and `NODE_ID`. The
   onion address is known before the binary ships.
 - A JSON control plane on the onion's management port (80), scoped to the node id:
-  - `GET /<id>` returns `HealthResponse`: the current config, host stats, and the user.
+  - `GET /<id>` returns `HealthResponse`: the current config, host stats, the user, and the
+    onion service state.
   - `POST /<id>` replaces `NodeConfig` (`ports`).
   - `GET /<id>/inventory` returns `HostInventory`: the host's hardware and system.
 - A port proxy. Every other onion virtual port maps through `ports` to an upstream; a bare

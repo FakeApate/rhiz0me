@@ -13,6 +13,7 @@ fn rustls_crypto_provider_is_installed() {
 fn temp_state() -> AppState {
     AppState {
         config: Arc::new(RwLock::new(Config::default())),
+        onion_state: Arc::new(|| OnionState::DegradedReachable),
     }
 }
 
@@ -56,6 +57,7 @@ async fn get_returns_default_config() {
     assert_eq!(body["ports"], serde_json::json!({}));
     assert!(body["user"].is_string());
     assert!(body["stats"]["uptime_s"].is_number());
+    assert_eq!(body["onion_status"], "degraded_reachable");
     assert!(body.get("host").is_none());
     assert!(body.get("nonce").is_none());
 }
@@ -206,11 +208,32 @@ fn health_matches_schema() {
             swap_used_bytes: Some(1),
             temperatures: vec![host::Temperature::default()],
         },
+        onion_status: Some("running"),
     })
     .unwrap();
     assert_shape("HealthResponse", &body);
     assert_shape("HostStats", &body["stats"]);
     assert_shape("Temperature", &body["stats"]["temperatures"][0]);
+}
+
+#[test]
+fn onion_status_names_match_schema() {
+    use OnionState::*;
+    let names = [
+        Shutdown,
+        Bootstrapping,
+        DegradedReachable,
+        DegradedUnreachable,
+        Running,
+        Recovering,
+        Broken,
+    ]
+    .map(|s| onion_status(s).unwrap());
+    let def = schema_def("HealthResponse");
+    assert_eq!(
+        serde_json::json!(names),
+        def["properties"]["onion_status"]["enum"]
+    );
 }
 
 #[test]
