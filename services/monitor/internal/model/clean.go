@@ -10,6 +10,9 @@ import (
 const (
 	maxTextRunes = 256
 	maxListItems = 128
+	maxLoad      = 1 << 22 // the most tasks a 64-bit Linux kernel can run
+	minCelsius   = -273.15
+	maxCelsius   = 1000
 )
 
 // cleanText keeps the printable runes of s, at most maxTextRunes, so a node cannot send
@@ -45,11 +48,14 @@ func (p HealthPayload) SysInfo() SysInfo {
 		si.CPUUsedPct = nil
 	}
 	for _, load := range []**float64{&si.Load1, &si.Load5, &si.Load15} {
-		if *load != nil && **load < 0 {
+		if *load != nil && (**load < 0 || **load > maxLoad) {
 			*load = nil
 		}
 	}
 	si.Temperatures = cleanList(si.Temperatures, func(t *Temperature) { cleanAll(&t.Label) })
+	si.Temperatures = slices.DeleteFunc(si.Temperatures, func(t Temperature) bool {
+		return t.Celsius < minCelsius || t.Celsius > maxCelsius
+	})
 	return si
 }
 

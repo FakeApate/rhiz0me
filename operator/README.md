@@ -18,7 +18,7 @@ sub-tabs, `ctrl+d` and `ctrl+u` page by half a screen, `ctrl+f` and `ctrl+b` by 
 node, `c` copies its onion address and `R` revokes it. `?` lists every key, `ctrl+c` quits. On the
 Ports sub-tab `a` adds, `e` edits, `x` removes, `u` undoes one change, `U` undoes all and `p` pushes
 the staged edits. Inventory lists the node's hardware and is read when the sub-tab first opens;
-Sysinfo lists the values of the last probe. `r` reads either one live. A value the host cannot
+Sysinfo lists the values of the last probe or live read. `r` reads either one live. A value the host cannot
 supply shows as `not available`.
 The mouse works too: click a tab to focus it (middle click closes a build tab), click a row to
 select it, and scroll the wheel over a pane. The CLI exposes the same operations for

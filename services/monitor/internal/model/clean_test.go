@@ -45,6 +45,19 @@ func TestCleanSysInfo(t *testing.T) {
 	}
 }
 
+func TestSysInfoDropsImpossibleReadings(t *testing.T) {
+	p := HealthPayload{Stats: &HostStats{
+		Load1: ptr(1e300), Load5: ptr(4194304.0), Load15: ptr(4194305.0),
+		Temperatures: []Temperature{{Label: "low", Celsius: -274}, {Label: "ok", Celsius: 40}, {Label: "high", Celsius: 1e300}}}}
+	si := p.SysInfo()
+	if si.Load1 != nil || si.Load5 == nil || si.Load15 != nil {
+		t.Errorf("loads = %v %v %v, want only load5", si.Load1, si.Load5, si.Load15)
+	}
+	if len(si.Temperatures) != 1 || si.Temperatures[0].Label != "ok" {
+		t.Errorf("temperatures = %+v, want only ok", si.Temperatures)
+	}
+}
+
 func TestSysInfoWithoutStats(t *testing.T) {
 	si := HealthPayload{User: "root"}.SysInfo()
 	if si.User != "root" || si.UptimeS != nil || si.Temperatures != nil {

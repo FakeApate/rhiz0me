@@ -72,6 +72,10 @@ func TestGetSysInfoReadsHealth(t *testing.T) {
 	if si.User != "node" || si.UptimeS == nil || *si.UptimeS != 42 {
 		t.Fatalf("sysinfo = %+v", si)
 	}
+	stored, ok, err := c.store.SysInfoFor(context.Background(), "n1")
+	if err != nil || !ok || stored.UptimeS == nil || *stored.UptimeS != 42 {
+		t.Fatalf("stored = %+v, %v, %v, want the live values", stored, ok, err)
+	}
 }
 
 func TestNodeErrorBodyIsCleaned(t *testing.T) {
