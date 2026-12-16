@@ -293,3 +293,13 @@ fn node_config_matches_schema() {
     assert!(parse(serde_json::json!({})).is_err());
     assert!(parse(serde_json::json!({"ports": {"1": 2}})).is_err());
 }
+
+// Without its vanguards feature arti builds onion circuits with the protection off and says nothing.
+#[test]
+fn onion_circuits_use_vanguards() {
+    use arti_client::config::vanguards::VanguardConfig;
+    let config = TorClientConfig::default();
+    let vanguards: &VanguardConfig = config.as_ref();
+    let mode = format!("{:?}", vanguards.mode());
+    assert!(!mode.contains("Disabled"), "{mode}");
+}

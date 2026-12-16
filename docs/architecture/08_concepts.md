@@ -40,6 +40,13 @@ before it ships. Tor client authorization restricts discovery to the holder of t
 credential, so a node stays hidden from anyone else. See
 [decentralized access via Tor v3 onion services](../decisions/0001-decentralized-access-via-tor-onion-services.md).
 
+## Vanguards
+
+The node builds its onion circuits with Tor's vanguards in lite mode: the second hop comes from a
+small set that changes slowly. An attacker who makes a node open many circuits therefore learns
+little about its entry guard, and so about where it runs. The set lives in the runtime directory, so
+a restart picks a new one.
+
 ## Operator mTLS
 
 Every `Factory` and `Monitor` listener requires TLS 1.3 and a client certificate, and peers are

@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-arti-client = {version="0.49.0", default-features = false, features = ["tokio", "rustls", "static-sqlite", "compression", "onion-service-service", "onion-service-cli-extra", "ephemeral-keystore", "restricted-discovery"]}
+arti-client = {version="0.49.0", default-features = false, features = ["tokio", "rustls", "static-sqlite", "compression", "onion-service-service", "onion-service-cli-extra", "ephemeral-keystore", "restricted-discovery", "vanguards"]}
 axum = "0.7"
 futures = "0.3.32"
 hyper = { version = "1", features = ["server", "http1", "client"] }
