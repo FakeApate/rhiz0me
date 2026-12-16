@@ -1,3 +1,6 @@
+use std::io;
+use std::time::Duration;
+
 use hyper_util::rt::TokioIo;
 use tokio::net::TcpStream;
 
@@ -52,11 +55,22 @@ pub(crate) fn validate_target(target: &str) -> Result<(), String> {
     parse_target(target).map(|_| ())
 }
 
+/// How long a proxied connection waits for its upstream to accept.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+async fn connect_upstream(addr: &str) -> io::Result<TcpStream> {
+    let upstream = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr)).await??;
+    // A request arrives in Tor cells. With Nagle's algorithm each small write would wait for
+    // the upstream's delayed acknowledgement of the previous one.
+    upstream.set_nodelay(true)?;
+    Ok(upstream)
+}
+
 pub(crate) async fn proxy_to<S>(mut downstream: S, target: &str)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
-    if let Ok(mut upstream) = TcpStream::connect(target).await {
+    if let Ok(mut upstream) = connect_upstream(target).await {
         let _ = tokio::io::copy_bidirectional(&mut downstream, &mut upstream).await;
     }
 }
@@ -120,7 +134,7 @@ where
                 None => false,
             };
             if !reusable {
-                let tcp = TcpStream::connect(addr.as_str()).await?;
+                let tcp = connect_upstream(&addr).await?;
                 let (sender, conn) =
                     hyper::client::conn::http1::handshake(TokioIo::new(tcp)).await?;
                 tokio::spawn(async move {
