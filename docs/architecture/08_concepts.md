@@ -123,7 +123,7 @@ history:
 
 A `Node` ships as a fully static `musl` binary, built with `cargo-zigbuild`, so it runs on any
 Linux host without a glibc version dependency. The release profile is size-oriented: `opt-level
-= "z"`, fat LTO, `panic = "abort"`, `strip`, overflow checks on. Prod additionally:
+= "s"`, fat LTO, `panic = "abort"`, `strip`, overflow checks on. Prod additionally:
 
 - remaps the repo root, `CARGO_HOME`, and the Rust sysroot to stable placeholders, so panic
   `file!()` strings carry no build-machine paths;

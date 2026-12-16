@@ -32,6 +32,7 @@ libc = "0.2"
 
 [dev-dependencies]
 keyfmt = { path = "keyfmt", features = ["mint"] }
+tokio = { version = "1.52.3", features = ["test-util"] }
 tower = { version = "0.5", features = ["util"] }
 
 [features]
@@ -39,7 +40,7 @@ default = []
 debug-logging = ["dep:tracing", "dep:tracing-subscriber"]
 
 [profile.release]
-opt-level      = "z"
+opt-level      = "s" # "z" saves 5% size and doubles the CPU time per byte sent
 lto            = "fat"
 codegen-units  = 1
 strip          = true

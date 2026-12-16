@@ -244,6 +244,36 @@ async fn proxy_http_reuses_upstream_connection() {
     );
 }
 
+#[tokio::test]
+async fn upstream_sends_small_writes_at_once() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = l.local_addr().unwrap().to_string();
+    let upstream = connect_upstream(&addr).await.unwrap();
+    assert!(upstream.nodelay().unwrap());
+}
+
+#[tokio::test]
+async fn a_silent_upstream_times_out() {
+    use std::time::Duration;
+    // The kernel drops new connections to a listener whose queue is full.
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let listener = socket.listen(1).unwrap();
+    let addr = listener.local_addr().unwrap();
+    let mut queued = Vec::new();
+    while let Ok(conn) =
+        tokio::time::timeout(Duration::from_millis(200), TcpStream::connect(addr)).await
+    {
+        queued.push(conn.unwrap());
+    }
+
+    tokio::time::pause(); // timers now fire as soon as nothing else runs
+    let addr = addr.to_string();
+    let got = tokio::time::timeout(Duration::from_secs(60), connect_upstream(&addr)).await;
+    let err = got.expect("still waiting after a minute").unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+}
+
 async fn dead_addr() -> String {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     l.local_addr().unwrap().to_string()
