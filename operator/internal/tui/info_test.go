@@ -242,12 +242,25 @@ func TestSysinfoScrolls(t *testing.T) {
 }
 
 func TestHealthShowsLatestProbe(t *testing.T) {
-	a, _ := newInfoApp(t, &infoEnv{}, nil, "n1")
+	a, _ := newInfoApp(t, &infoEnv{sysinfo: &monitorv1.SysInfo{OnionStatus: "running"}}, nil, "n1")
 	a, _ = send(a, press("4"))
 	c := content(a)
-	for _, want := range []string{"reachability  reachable", "42 ms", "30s ago"} {
+	for _, want := range []string{"reachability  reachable", "tor service   running", "42 ms", "30s ago"} {
 		if !strings.Contains(c, want) {
 			t.Fatalf("missing %q:\n%s", want, c)
+		}
+	}
+}
+
+func TestHealthShowsOnionStatus(t *testing.T) {
+	for _, tc := range []struct{ reachability, status, want string }{
+		{"reachable", "degraded_reachable", "degraded reachable"},
+		{"reachable", "", "not available"},
+		{"unreachable", "running", "-"}, // the last report is out of date
+	} {
+		n := console.NodeView{Reachability: tc.reachability, SysInfo: console.SysInfoView{OnionStatus: tc.status}}
+		if got := (detailModel{tab: tabHealth}).body(n); !strings.Contains(got, "tor service   "+tc.want+"\n") {
+			t.Errorf("%+v:\n%s", tc, got)
 		}
 	}
 }

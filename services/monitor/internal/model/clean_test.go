@@ -24,12 +24,15 @@ func TestCleanText(t *testing.T) {
 }
 
 func TestCleanSysInfo(t *testing.T) {
-	p := HealthPayload{User: "op\x1b[2Jer\n", Stats: &HostStats{
+	p := HealthPayload{User: "op\x1b[2Jer\n", OnionStatus: "\x1b[2Jrunning", Stats: &HostStats{
 		UptimeS: ptr[int64](-1), CPUUsedPct: ptr(900.0), Load1: ptr(-2.0), Load5: ptr(0.5),
 		Temperatures: slices.Repeat([]Temperature{{Label: strings.Repeat("a", 999), Celsius: 40}}, 500)}}
 	si := p.SysInfo()
 	if si.User != "op[2Jer" {
 		t.Errorf("user = %q", si.User)
+	}
+	if si.OnionStatus != "[2Jrunning" {
+		t.Errorf("onion status = %q", si.OnionStatus)
 	}
 	if si.UptimeS != nil || si.CPUUsedPct != nil || si.Load1 != nil {
 		t.Errorf("impossible values kept: %+v", si)
@@ -59,8 +62,8 @@ func TestSysInfoDropsImpossibleReadings(t *testing.T) {
 }
 
 func TestSysInfoWithoutStats(t *testing.T) {
-	si := HealthPayload{User: "root"}.SysInfo()
-	if si.User != "root" || si.UptimeS != nil || si.Temperatures != nil {
+	si := HealthPayload{User: "root", OnionStatus: "running"}.SysInfo()
+	if si.User != "root" || si.OnionStatus != "running" || si.UptimeS != nil || si.Temperatures != nil {
 		t.Fatalf("sysinfo = %+v", si)
 	}
 }

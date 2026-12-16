@@ -127,14 +127,18 @@
     },
     "HealthResponse": {
       "title": "HealthResponse",
-      "description": "The GET /<NODE_ID> response: the node's current config flattened alongside `user` (the OS account the node process runs as) and `stats`, the host values that change.",
+      "description": "The GET /<NODE_ID> response: the node's current config flattened alongside `user` (the OS account the node process runs as) `stats`, the host values that change, and `onion_status`.",
       "type": "object",
       "required": ["ports", "user", "stats"],
       "additionalProperties": false,
       "properties": {
         "ports": {"$ref": "#/$defs/NodeConfig/properties/ports"},
         "user": {"type": "string"},
-        "stats": {"$ref": "#/$defs/HostStats"}
+        "stats": {"$ref": "#/$defs/HostStats"},
+        "onion_status": {
+          "description": "How the node's Tor library rates its onion service. Left out when the library reports a state the node does not know.",
+          "enum": ["shutdown", "bootstrapping", "degraded_reachable", "degraded_unreachable", "running", "recovering", "broken"]
+        }
       }
     }
   }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 	"time"
@@ -591,12 +592,13 @@ func (d detailModel) body(n console.NodeView) string {
 		}
 		return d.table.View() + "\n" + d.fetchHint()
 	case tabHealth:
-		rtt := "-"
+		rtt, tor := "-", "-"
 		if n.Reachability == "reachable" {
 			rtt = fmt.Sprintf("%d ms", n.RTTMs)
+			tor = cmp.Or(strings.ReplaceAll(n.SysInfo.OnionStatus, "_", " "), console.NotAvailable)
 		}
-		return fmt.Sprintf("reachability  %s\nrtt           %s\nlast checked  %s",
-			n.Reachability, rtt, age(n.LastChecked, time.Now()))
+		return fmt.Sprintf("reachability  %s\ntor service   %s\nrtt           %s\nlast checked  %s",
+			n.Reachability, tor, rtt, age(n.LastChecked, time.Now()))
 	}
 	t := d.table.View()
 	if d.tab == tabPorts {

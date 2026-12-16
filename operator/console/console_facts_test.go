@@ -28,7 +28,7 @@ func TestRefreshSysInfoStoresLiveValues(t *testing.T) {
 		},
 		SysInfoFn: func(*monitorv1.GetSysInfoRequest) (*monitorv1.GetSysInfoResponse, error) {
 			return &monitorv1.GetSysInfoResponse{
-				Sysinfo: &monitorv1.SysInfo{UptimeS: proto.Int64(99), Load1: proto.Float64(1.5), User: "live"},
+				Sysinfo: &monitorv1.SysInfo{UptimeS: proto.Int64(99), Load1: proto.Float64(1.5), User: "live", OnionStatus: "running"},
 			}, nil
 		},
 	})
@@ -42,6 +42,9 @@ func TestRefreshSysInfoStoresLiveValues(t *testing.T) {
 		t.Fatalf("RefreshSysInfo: %v", err)
 	}
 	si := c.Snapshot().Nodes[0].SysInfo
+	if si.OnionStatus != "running" {
+		t.Fatalf("onion status = %q, want the live value", si.OnionStatus)
+	}
 	if !slices.Contains(si.Facts, Fact{"uptime", "1m"}) || !slices.Contains(si.Facts, Fact{"user", "live"}) {
 		t.Fatalf("sysinfo = %+v, want the live values", si)
 	}

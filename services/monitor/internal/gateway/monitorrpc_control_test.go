@@ -111,13 +111,13 @@ func TestGetConfigNotFound(t *testing.T) {
 func TestGetSysInfo(t *testing.T) {
 	uptime := int64(1234)
 	c := controlClient(t, stubController{sysinfo: func(string) (model.SysInfo, error) {
-		return model.SysInfo{User: "node", HostStats: model.HostStats{UptimeS: &uptime}}, nil
+		return model.SysInfo{User: "node", OnionStatus: "running", HostStats: model.HostStats{UptimeS: &uptime}}, nil
 	}})
 	resp, err := c.GetSysInfo(context.Background(), connect.NewRequest(&monitorv1.GetSysInfoRequest{Id: "n1"}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if si := resp.Msg.GetSysinfo(); si.GetUptimeS() != 1234 || si.GetUser() != "node" || si.Load1 != nil {
+	if si := resp.Msg.GetSysinfo(); si.GetUptimeS() != 1234 || si.GetUser() != "node" || si.GetOnionStatus() != "running" || si.Load1 != nil {
 		t.Fatalf("sysinfo = %+v", si)
 	}
 }

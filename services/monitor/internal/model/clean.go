@@ -33,10 +33,10 @@ func cleanText(s string) string {
 	return b.String()
 }
 
-// SysInfo returns the payload's host telemetry with its text cleaned, its list bounded and
+// SysInfo returns the payload's telemetry with its text cleaned, its list bounded and
 // impossible values dropped.
 func (p HealthPayload) SysInfo() SysInfo {
-	si := SysInfo{User: cleanText(p.User)}
+	si := SysInfo{User: cleanText(p.User), OnionStatus: cleanText(p.OnionStatus)}
 	if p.Stats == nil {
 		return si
 	}

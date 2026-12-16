@@ -78,9 +78,10 @@ func assertShape(t *testing.T, defName, label string, v any) {
 
 func TestHealthPayloadMatchesSchema(t *testing.T) {
 	assertShape(t, "HealthResponse", "HealthResponse", HealthPayload{
-		NodeConfig: NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3000"}},
-		User:       "operator",
-		Stats:      &HostStats{},
+		NodeConfig:  NodeConfig{Ports: map[string]string{"8080": "127.0.0.1:3000"}},
+		User:        "operator",
+		Stats:       &HostStats{},
+		OnionStatus: "running",
 	})
 }
 
