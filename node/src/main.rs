@@ -152,7 +152,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let nickname = HsNickname::new("node".to_string())?;
 
     host::resolve_user();
-    let ram_dir = host::runtime_dir(NODE_ID);
+    let (ram_dir, _lock) = host::runtime_dir(NODE_ID)?;
     let mut config_builder = TorClientConfig::builder();
     let storage = config_builder.storage();
     storage.cache_dir(CfgPath::new_literal(ram_dir.join("cache")));
