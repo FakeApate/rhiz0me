@@ -243,13 +243,21 @@ impl Sampler {
             Some(t) if t.elapsed() < MINIMUM_CPU_UPDATE_INTERVAL => return self.cpu,
             Some(_) => {
                 self.sys.refresh_cpu_usage();
-                self.cpu = finite(self.sys.global_cpu_usage()).map(|v| v.clamp(0.0, 100.0));
+                self.cpu = cpu_use(&self.sys);
             }
             None => self.sys.refresh_cpu_usage(),
         }
         self.last = Some(Instant::now());
         self.cpu
     }
+}
+
+/// sysinfo reports 0 when it cannot read the CPU times, and then lists no CPU either.
+fn cpu_use(sys: &System) -> Option<f64> {
+    if sys.cpus().is_empty() {
+        return None;
+    }
+    finite(sys.global_cpu_usage()).map(|v| v.clamp(0.0, 100.0))
 }
 
 /// Reads the values that change.
@@ -280,7 +288,7 @@ pub fn stats() -> Stats {
 pub fn inventory() -> Inventory {
     let mut sys = System::new();
     sys.refresh_memory();
-    sys.refresh_cpu_all();
+    sys.refresh_cpu_usage(); // also fills the CPU list
     let board = Motherboard::new();
     let board = board.as_ref();
     Inventory {
@@ -425,6 +433,12 @@ mod tests {
         let pct = s.cpu_used_pct().expect("second sample");
         assert!((0.0..=100.0).contains(&pct));
         assert_eq!(s.cpu_used_pct(), Some(pct)); // too soon: the last value again
+    }
+
+    #[test]
+    fn unreadable_cpu_use_is_left_out() {
+        // A System without CPUs is what a failed read leaves behind.
+        assert_eq!(cpu_use(&System::new()), None);
     }
 
     #[test]
