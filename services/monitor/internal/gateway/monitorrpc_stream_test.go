@@ -68,15 +68,13 @@ func TestWatchEventsDelivers(t *testing.T) {
 	srv := NewMonitorServer(s, true).WithStreams(hub.NewHub(), nil, events)
 	client := newStreamClient(t, srv)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
 	// Connect server-streaming only sends HTTP response headers on the first
 	// stream.Send, so client.WatchEvents blocks in its HTTP round-trip until the
-	// server sends at least one frame. We open the stream in a goroutine and
-	// publish the event after a short pause that gives the server handler time to
-	// subscribe before the Publish call; the hub's buffered channel (capacity 64)
-	// means the event is held until Receive drains it.
+	// server sends a frame. The handler subscribes at some point after the call, so
+	// publish until an event reaches it and the call returns.
 	streamCh := make(chan *connect.ServerStreamForClient[monitorv1.Event], 1)
 	errCh := make(chan error, 1)
 	go func() {
@@ -86,11 +84,18 @@ func TestWatchEventsDelivers(t *testing.T) {
 			streamCh <- st
 		}
 	}()
-	time.Sleep(50 * time.Millisecond)
-	events.Publish(model.Event{ID: 1, Type: "node_revoked", NodeID: "n1", Severity: "warn", Message: "revoked"})
-
-	if err := <-errCh; err != nil {
-		t.Fatal(err)
+	tick := time.NewTicker(10 * time.Millisecond)
+	defer tick.Stop()
+	for waiting := true; waiting; {
+		select {
+		case err := <-errCh:
+			if err != nil {
+				t.Fatal(err)
+			}
+			waiting = false
+		case <-tick.C:
+			events.Publish(model.Event{ID: 1, Type: "node_revoked", NodeID: "n1", Severity: "warn", Message: "revoked"})
+		}
 	}
 	stream := <-streamCh
 

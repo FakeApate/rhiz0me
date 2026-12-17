@@ -40,7 +40,7 @@ passes on a clean clone.
 |--------|-------|
 | `just check` | format + lint + all unit tests + generated proto/sqlc/atlas checks + the docs gate. No live database. |
 | `just check-all` | `check` and `test-pg`. Run before a release. |
-| `just test` | unit tests only (Rust node + siblings, Go services + operator). |
+| `just test` | unit tests only (Rust node + siblings, Go services + operator, Go under the race detector). |
 | `just test-pg` | Postgres-backed store contract tests, one throwaway database per service. |
 | `just test-vault-watch` | the tor client's vault watcher against a fake tor; needs inotify-tools and socat. |
 | `just lint` | clippy (`-D warnings`), `go vet`, gofmt, `buf lint`. |
