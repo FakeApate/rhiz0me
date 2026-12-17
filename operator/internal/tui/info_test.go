@@ -70,7 +70,7 @@ func newInfoApp(t *testing.T, env *infoEnv, events []*monitorv1.Event, ids ...st
 		n := protoNode(id)
 		n.Sysinfo = env.sysinfo
 		n.RttMs = 42
-		n.LastChecked = time.Now().Add(-30 * time.Second).UTC().Format(time.RFC3339)
+		n.LastChecked = time.Now().Add(-time.Minute).UTC().Format(time.RFC3339)
 		return n
 	}
 	addr := monitortest.Start(t, &monitortest.Fake{
@@ -245,7 +245,7 @@ func TestHealthShowsLatestProbe(t *testing.T) {
 	a, _ := newInfoApp(t, &infoEnv{sysinfo: &monitorv1.SysInfo{OnionStatus: "running"}}, nil, "n1")
 	a, _ = send(a, press("4"))
 	c := content(a)
-	for _, want := range []string{"reachability  reachable", "tor service   running", "42 ms", "30s ago"} {
+	for _, want := range []string{"reachability  reachable", "tor service   running", "42 ms", "1m ago"} {
 		if !strings.Contains(c, want) {
 			t.Fatalf("missing %q:\n%s", want, c)
 		}
