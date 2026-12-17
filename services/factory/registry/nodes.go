@@ -193,9 +193,12 @@ func downloadNode(ctx context.Context, s Store, id string, binaryOnly, manifestO
 	srcDir := model.NodeDir(dataRoot, node.ID)
 	wantBinary := binaryOnly || !manifestOnly
 	wantManifest := manifestOnly || !binaryOnly
-	// Verify before writing anything so a refusal leaves destDir untouched.
+	// Verify before writing anything so a refusal leaves destDir untouched. The
+	// binary check returns the path it hashed, so the copy below moves exactly that
+	// artifact whatever the target names it.
+	var binPath string
 	if wantBinary {
-		_, err = srv.VerifyBinary(dataRoot, node)
+		binPath, err = srv.VerifyBinary(dataRoot, node)
 	} else {
 		_, err = srv.VerifyManifest(dataRoot, node)
 	}
@@ -206,9 +209,8 @@ func downloadNode(ctx context.Context, s Store, id string, binaryOnly, manifestO
 		return err
 	}
 	if wantBinary {
-		name := builder.NodeBinary()
-		dst := filepath.Join(destDir, name)
-		if err := builder.CopyFile(filepath.Join(srcDir, name), dst, 0o755); err != nil {
+		dst := filepath.Join(destDir, filepath.Base(binPath))
+		if err := builder.CopyFile(binPath, dst, 0o755); err != nil {
 			return err
 		}
 		fmt.Fprintf(w, "wrote %s\n", dst)

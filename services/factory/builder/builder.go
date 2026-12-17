@@ -53,29 +53,46 @@ const (
 	ArchARMv6 = "armv6l"
 )
 
-// platformArch keys the target-triple table by the (platform, arch) pair.
+// platformArch keys the target table by the (platform, arch) pair.
 type platformArch struct{ platform, arch string }
 
-// targetTriples maps each supported (platform, arch) pair to its Rust target triple.
-// The Linux targets are fully static musl, so the shipped ELF has no glibc version
-// dependency.
-var targetTriples = map[platformArch]string{
-	{PlatformLinux, ArchAMD64}: "x86_64-unknown-linux-musl",
-	{PlatformLinux, ArchARMv6}: "arm-unknown-linux-musleabihf",
+// Target is one supported build target: the Rust triple cargo builds for, and the
+// filename the built binary is deposited under. A platform whose executables carry
+// an extension records it here rather than in the call sites.
+type Target struct {
+	Triple string
+	Binary string
 }
 
-// ResolveTarget resolves a (platform, arch) pair to its Rust target triple. An empty
+// targets maps each supported (platform, arch) pair to its build target. The Linux
+// targets are fully static musl, so the shipped ELF has no glibc version dependency.
+var targets = map[platformArch]Target{
+	{PlatformLinux, ArchAMD64}: {Triple: "x86_64-unknown-linux-musl", Binary: NodeFileName},
+	{PlatformLinux, ArchARMv6}: {Triple: "arm-unknown-linux-musleabihf", Binary: NodeFileName},
+}
+
+// ResolveTarget resolves a (platform, arch) pair to its build target. An empty
 // platform defaults to PlatformLinux; an empty arch defaults to ArchAMD64. An
 // unsupported pair or an unknown axis returns ok=false.
-func ResolveTarget(platform, arch string) (triple string, ok bool) {
+func ResolveTarget(platform, arch string) (Target, bool) {
 	if platform == "" {
 		platform = PlatformLinux
 	}
 	if arch == "" {
 		arch = ArchAMD64
 	}
-	triple, ok = targetTriples[platformArch{platform, arch}]
-	return triple, ok
+	t, ok := targets[platformArch{platform, arch}]
+	return t, ok
+}
+
+// BinaryName is the filename a node built for this (platform, arch) pair is deposited
+// under. An unresolved pair falls back to NodeFileName, so a record written by a newer
+// factory still resolves to a path the download checks can hash.
+func BinaryName(platform, arch string) string {
+	if t, ok := ResolveTarget(platform, arch); ok {
+		return t.Binary
+	}
+	return NodeFileName
 }
 
 // platformName normalises a platform to its recorded name (empty -> the Linux default).
@@ -171,8 +188,8 @@ func Build(ctx context.Context, out io.Writer, opts Options) (_ Result, err erro
 		id = uuid.NewString()
 	}
 
-	// Resolve the target triple up front so an unsupported arch fails before any
-	// key material is minted.
+	// Resolve the target up front so an unsupported arch fails before any key
+	// material is minted.
 	target, ok := ResolveTarget(opts.Platform, opts.Arch)
 	if !ok {
 		return Result{}, fmt.Errorf("unsupported platform/arch %q/%q", opts.Platform, opts.Arch)
@@ -202,13 +219,13 @@ func Build(ctx context.Context, out io.Writer, opts Options) (_ Result, err erro
 
 	// 2. Build the node, pointing its build script at the freshly minted keys
 	//    (and the node's id) so they are embedded in the binary.
-	bin, err := runCargoBuild(ctx, out, cargoManifest, idKey, authPub, id, target, opts.Debug)
+	bin, err := runCargoBuild(ctx, out, cargoManifest, idKey, authPub, id, target.Triple, opts.Debug)
 	if err != nil {
 		return Result{}, err
 	}
 
 	// 3. Deposit the binary alongside its keys.
-	dest := filepath.Join(nodeDir, NodeBinary())
+	dest := filepath.Join(nodeDir, target.Binary)
 	if err := CopyFile(bin, dest, 0o755); err != nil {
 		return Result{}, fmt.Errorf("copying node binary: %w", err)
 	}

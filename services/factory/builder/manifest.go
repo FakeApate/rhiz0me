@@ -16,17 +16,12 @@ import (
 
 // Artifact filenames laid out inside each node's <id>/ folder.
 const (
-	// NodeFileName is the built node binary.
+	// NodeFileName is the built node binary on a platform whose executables carry no
+	// extension. Target.Binary is what a build actually deposits.
 	NodeFileName = "node"
 	// ManifestFileName is the build-provenance manifest.
 	ManifestFileName = "manifest.json"
 )
-
-// NodeBinary is the deposited node-binary filename, always NodeFileName ("node")
-// since the node is Linux-only.
-func NodeBinary() string {
-	return NodeFileName
-}
 
 // ManifestSchemaVersion is the manifest.json layout version; consumers reject a
 // manifest whose version they don't recognise.

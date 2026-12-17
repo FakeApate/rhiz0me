@@ -93,7 +93,7 @@ func (h *nodeHandler) verifyBinary(node model.Node) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	path := filepath.Join(model.NodeDir(h.dataRoot, node.ID), builder.NodeBinary())
+	path := filepath.Join(model.NodeDir(h.dataRoot, node.ID), builder.BinaryName(m.Platform, m.Arch))
 	sum, err := builder.SHA256File(path)
 	if err != nil {
 		return "", err
