@@ -266,3 +266,29 @@ func TestRunProbesAllNodesAndStopsOnCancel(t *testing.T) {
 		}
 	}
 }
+
+// sampleReadFails is a store whose read of the last sample always fails.
+type sampleReadFails struct{ store.Store }
+
+func (sampleReadFails) LatestSample(context.Context, string) (model.HealthSample, bool, error) {
+	return model.HealthSample{}, false, fmt.Errorf("db down")
+}
+
+func TestProbeEmitsNoTransitionWhenThePreviousSampleIsUnreadable(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`{"ports":{}}`))
+	}))
+	defer srv.Close()
+
+	s := openTestStore(t)
+	rec := hub.NewRecorder(s, nil, func(string, ...any) {})
+	s.UpsertNodes(context.Background(), []model.NodeRecord{probeNode("n1", hostOf(srv.URL))})
+	p := NewProber(sampleReadFails{s}, &http.Client{Timeout: 2 * time.Second}, hub.NewHub(), rec, nil, time.Hour, func(string, ...any) {})
+	ctx := context.Background()
+	p.probeAll(ctx)
+	p.probeAll(ctx)
+
+	if evs, _, _ := s.ListEvents(ctx, 0, 100); len(evs) != 0 {
+		t.Fatalf("events = %+v, want none", evs)
+	}
+}

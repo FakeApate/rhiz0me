@@ -40,8 +40,9 @@ passes on a clean clone.
 |--------|-------|
 | `just check` | format + lint + all unit tests + generated proto/sqlc/atlas checks + the docs gate. No live database. |
 | `just check-all` | `check` and `test-pg`. Run before a release. |
-| `just test` | unit tests only (Rust node + siblings, Go services + operator). |
+| `just test` | unit tests only (Rust node + siblings, Go services + operator, Go under the race detector). |
 | `just test-pg` | Postgres-backed store contract tests, one throwaway database per service. |
+| `just test-vault-watch` | the tor client's vault watcher against a fake tor; needs inotify-tools and socat. |
 | `just lint` | clippy (`-D warnings`), `go vet`, gofmt, `buf lint`. |
 | `just fmt` / `just fmt-check` | format or verify every toolchain. |
 | `just generated-check` | proto, sqlc, and Atlas drift; fails on a stale committed artifact. |
@@ -50,7 +51,7 @@ passes on a clean clone.
 | `just mint-operator <name> [arch]` | mint an operator binary in the running builder and copy it to the repo root (ADR 0009). |
 
 CI (`.github/workflows/ci.yaml`) runs the RFC-safe subset: Rust fmt/clippy/tests, Go vet/tests,
-proto and sqlc drift, Atlas drift, the Postgres suites, and a docs
+proto and sqlc drift, Atlas drift, the Postgres suites, the vault watcher, and a docs
 gate (`scripts/docs-check.sh`: no em-dashes, chapter status lines, ADR index coverage, relative
 links). Image builds stay a local gate because they need a container engine.
 

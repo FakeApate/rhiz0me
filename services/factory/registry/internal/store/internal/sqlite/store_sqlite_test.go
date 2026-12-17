@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/fakeapate/rhiz0me/services/factory/registry/internal/model"
@@ -109,6 +111,51 @@ func TestRevokeFlipsLifecycleKeepsRowBumpsSeqAndAudits(t *testing.T) {
 	if len(entries) != 2 || entries[0].Action != "created" || entries[1].Action != "revoked" {
 		t.Fatalf("audit = %+v, want created then revoked", entries)
 	}
+}
+
+func TestRevokeTwiceKeepsTheFirstRevoke(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	mustCreate(t, s, "a")
+	if err := s.Revoke(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := s.Get(ctx, "a")
+	before, _ := s.ListSince(ctx, 0)
+	if err := s.Revoke(ctx, "a"); err != nil {
+		t.Fatalf("second revoke: %v", err)
+	}
+	again, _ := s.Get(ctx, "a")
+	after, _ := s.ListSince(ctx, 0)
+	if again.RevokedAt != first.RevokedAt || after[0].Seq != before[0].Seq {
+		t.Fatalf("second revoke changed the node: %+v seq %d, was %+v seq %d", again, after[0].Seq, first, before[0].Seq)
+	}
+	if e, _ := s.Audit(ctx, "a"); len(e) != 2 {
+		t.Fatalf("audit = %+v, want created and one revoked", e)
+	}
+}
+
+func TestWritesSucceedDuringReads(t *testing.T) {
+	s, err := New(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	ctx := context.Background()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			if _, err := s.ListSince(ctx, 0); err != nil {
+				t.Errorf("list: %v", err)
+				return
+			}
+		}
+	}()
+	for i := range 50 {
+		mustCreate(t, s, fmt.Sprint("n", i))
+	}
+	<-done
 }
 
 func TestRevokeUnknownNode(t *testing.T) {

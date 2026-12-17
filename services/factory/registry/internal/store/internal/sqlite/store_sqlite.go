@@ -26,6 +26,9 @@ func New(path string) (*sqliteStore, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One connection serializes all access: a commit while another connection reads fails
+	// with "database is locked", and an in-memory database stays one database.
+	db.SetMaxOpenConns(1)
 	if err := applyMigrations(context.Background(), db); err != nil {
 		db.Close()
 		return nil, err
@@ -118,12 +121,15 @@ func (s *sqliteStore) Revoke(ctx context.Context, id string) error {
 	}
 	defer tx.Rollback()
 	q := s.q.WithTx(tx)
-	_, err = q.NodeExists(ctx, id)
+	node, err := q.GetNode(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	if node.Lifecycle == model.LifecycleRevoked {
+		return nil // a second revoke keeps the first revoke's time and seq
 	}
 	seq, err := nextSeq(ctx, q)
 	if err != nil {

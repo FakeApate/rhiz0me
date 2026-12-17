@@ -54,13 +54,17 @@ test-node:
     cd node/credgen && cargo test
 
 test-mtls:
-    cd mtls && go test ./...
+    cd mtls && go test -race ./...
 
 test-services:
-    cd services && go test ./...
+    cd services && go test -race ./...
 
 test-operator:
-    cd operator && go test ./...
+    cd operator && go test -race ./...
+
+# The tor client's vault watcher against a fake tor; needs inotify-tools and socat.
+test-vault-watch:
+    ./scripts/vault-watch-test.sh
 
 # Postgres-backed store contract tests in throwaway databases.
 test-pg:

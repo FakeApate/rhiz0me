@@ -18,7 +18,9 @@ import (
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/store"
 )
 
-const probeConcurrency = 8
+// An offline onion holds its slot for the whole client timeout, and Tor handles many
+// circuits at once.
+const probeConcurrency = 32
 
 type nodeCtrl interface {
 	PushConfig(ctx context.Context, id string, cfg model.NodeConfig) (model.NodeConfig, error)
@@ -78,7 +80,7 @@ func (p *Prober) probeAll(ctx context.Context) {
 
 func (p *Prober) probe(ctx context.Context, n model.NodeRecord) {
 	id := string(n.ID)
-	prev, hadPrev, _ := p.store.LatestSample(ctx, id)
+	prev, hadPrev, prevErr := p.store.LatestSample(ctx, id)
 
 	url := controlURL(n)
 	sample := model.HealthSample{NodeID: id, CheckedAt: time.Now().UTC().Format(time.RFC3339)}
@@ -116,7 +118,12 @@ func (p *Prober) probe(ctx context.Context, n model.NodeRecord) {
 	if err := p.store.RecordSample(ctx, sample); err != nil {
 		p.logf("prober: record sample for %s: %v", id, err)
 	}
-	p.emitTransition(ctx, n, sample, prev, hadPrev)
+	if prevErr != nil {
+		// Without the previous sample a transition cannot be told from no change.
+		p.logf("prober: previous sample for %s: %v", id, prevErr)
+	} else {
+		p.emitTransition(ctx, n, sample, prev, hadPrev)
+	}
 	p.hub.Publish(hub.TelemetryEvent{
 		ID:           id,
 		Reachability: hub.Reachability(sample.Reachable),
