@@ -12,18 +12,8 @@ import (
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
+	"github.com/fakeapate/rhiz0me/operator/internal/enumtok"
 )
-
-func reachabilityStr(r monitorv1.Reachability) string {
-	switch r {
-	case monitorv1.Reachability_REACHABILITY_REACHABLE:
-		return "reachable"
-	case monitorv1.Reachability_REACHABILITY_UNREACHABLE:
-		return "unreachable"
-	default:
-		return "unknown"
-	}
-}
 
 // writeProtoJSON renders any proto message as indented JSON for --json output.
 func writeProtoJSON(w io.Writer, m proto.Message) error {
@@ -61,7 +51,7 @@ func monitorLs(opts *options) *cobra.Command {
 			fmt.Fprintln(tw, "ID\tLIFECYCLE\tREACHABILITY\tRTT(ms)\tLAST-CHECKED")
 			for _, n := range nodes {
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%s\n",
-					n.GetRecord().GetId(), lifecycleStr(n.GetRecord()), reachabilityStr(n.GetReachability()),
+					n.GetRecord().GetId(), enumtok.Token(n.GetRecord().GetLifecycle()), enumtok.Token(enumtok.Default(n.GetReachability())),
 					n.GetRttMs(), n.GetLastChecked())
 			}
 			return tw.Flush()
@@ -86,8 +76,8 @@ func monitorInspect(opts *options) *cobra.Command {
 				return writeProtoJSON(w, n)
 			}
 			fmt.Fprintf(w, "id:           %s\n", n.GetRecord().GetId())
-			fmt.Fprintf(w, "lifecycle:    %s\n", lifecycleStr(n.GetRecord()))
-			fmt.Fprintf(w, "reachability: %s\n", reachabilityStr(n.GetReachability()))
+			fmt.Fprintf(w, "lifecycle:    %s\n", enumtok.Token(n.GetRecord().GetLifecycle()))
+			fmt.Fprintf(w, "reachability: %s\n", enumtok.Token(enumtok.Default(n.GetReachability())))
 			fmt.Fprintf(w, "rtt_ms:       %d\n", n.GetRttMs())
 			fmt.Fprintf(w, "last_checked: %s\n", n.GetLastChecked())
 			fmt.Fprintf(w, "onion:        %s\n", n.GetRecord().GetOnionUrl())

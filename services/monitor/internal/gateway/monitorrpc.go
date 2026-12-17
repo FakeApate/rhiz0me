@@ -11,6 +11,7 @@ import (
 
 	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
+	"github.com/fakeapate/rhiz0me/services/internal/enumtok"
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/gen"
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/hub"
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/model"
@@ -215,10 +216,11 @@ func sysInfoToProto(si *model.SysInfo) *monitorv1.SysInfo {
 }
 
 func recProvisioningToProto(r gen.ProvisioningRecord) *factoryv1.ProvisioningRecord {
+	lifecycle, _ := enumtok.Parse[factoryv1.Lifecycle](string(r.Lifecycle))
 	pr := &factoryv1.ProvisioningRecord{
 		Id:              string(r.ID),
 		ContractVersion: int32(r.ContractVersion),
-		Lifecycle:       recLifecycleToProto(string(r.Lifecycle)),
+		Lifecycle:       lifecycle,
 		OnionUrl:        string(r.OnionURL),
 		MgmtPort:        int32(r.MgmtPort),
 		ControlPath:     r.ControlPath,
@@ -231,43 +233,19 @@ func recProvisioningToProto(r gen.ProvisioningRecord) *factoryv1.ProvisioningRec
 		pr.RevokedAt = &v
 	}
 	if r.Arch != nil {
-		a := recArchToProto(string(*r.Arch))
-		pr.Arch = &a
+		if a, ok := enumtok.Parse[factoryv1.Arch](string(*r.Arch)); ok {
+			pr.Arch = &a
+		}
 	}
 	if r.Profile != nil {
-		p := recProfileToProto(string(*r.Profile))
-		pr.Profile = &p
+		if p, ok := enumtok.Parse[factoryv1.Profile](string(*r.Profile)); ok {
+			pr.Profile = &p
+		}
 	}
 	if r.Platform != nil {
-		pl := recPlatformToProto(string(*r.Platform))
-		pr.Platform = &pl
+		if p, ok := enumtok.Parse[factoryv1.Platform](string(*r.Platform)); ok {
+			pr.Platform = &p
+		}
 	}
 	return pr
 }
-
-func recLifecycleToProto(s string) factoryv1.Lifecycle {
-	switch s {
-	case "active":
-		return factoryv1.Lifecycle_LIFECYCLE_ACTIVE
-	case "revoked":
-		return factoryv1.Lifecycle_LIFECYCLE_REVOKED
-	default:
-		return factoryv1.Lifecycle_LIFECYCLE_UNSPECIFIED
-	}
-}
-
-func recArchToProto(s string) factoryv1.Arch {
-	if s == "armv6l" {
-		return factoryv1.Arch_ARCH_ARMV6L
-	}
-	return factoryv1.Arch_ARCH_X86_64
-}
-
-func recProfileToProto(s string) factoryv1.Profile {
-	if s == "debug" {
-		return factoryv1.Profile_PROFILE_DEBUG
-	}
-	return factoryv1.Profile_PROFILE_PROD
-}
-
-func recPlatformToProto(_ string) factoryv1.Platform { return factoryv1.Platform_PLATFORM_LINUX }

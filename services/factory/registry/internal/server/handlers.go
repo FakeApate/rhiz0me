@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/fakeapate/rhiz0me/services/factory/registry/internal/build"
 	"github.com/fakeapate/rhiz0me/services/factory/registry/internal/model"
 	istore "github.com/fakeapate/rhiz0me/services/factory/registry/internal/store"
+	"github.com/fakeapate/rhiz0me/services/internal/enumtok"
 )
 
 // nodeHandler serves the node registry API. Minting is asynchronous: it delegates
@@ -39,14 +41,11 @@ func (h *nodeHandler) record(node model.Node) (*factoryv1.ProvisioningRecord, er
 	if err != nil {
 		return nil, err
 	}
-	lifecycle := node.Lifecycle
-	if lifecycle == "" {
-		lifecycle = model.LifecycleActive
-	}
+	lifecycle, _ := enumtok.Parse[factoryv1.Lifecycle](cmp.Or(node.Lifecycle, model.LifecycleActive))
 	rec := &factoryv1.ProvisioningRecord{
 		Id:              node.ID,
 		ContractVersion: contractVersion,
-		Lifecycle:       lifecycleToProto(lifecycle),
+		Lifecycle:       lifecycle,
 		OnionUrl:        m.OnionURL,
 		MgmtPort:        mgmtPort,
 		ControlPath:     "/" + node.ID,
@@ -57,16 +56,14 @@ func (h *nodeHandler) record(node model.Node) (*factoryv1.ProvisioningRecord, er
 	if node.RevokedAt != "" {
 		rec.RevokedAt = &node.RevokedAt
 	}
-	if m.Profile != "" {
-		p := profileToProto(m.Profile)
+	// A manifest minted before a field existed omits it, and the record leaves it unset.
+	if p, ok := enumtok.Parse[factoryv1.Profile](m.Profile); ok {
 		rec.Profile = &p
 	}
-	if m.Arch != "" {
-		a := archToProto(m.Arch)
+	if a, ok := enumtok.Parse[factoryv1.Arch](m.Arch); ok {
 		rec.Arch = &a
 	}
-	if m.Platform != "" {
-		p := platformToProto(m.Platform)
+	if p, ok := enumtok.Parse[factoryv1.Platform](m.Platform); ok {
 		rec.Platform = &p
 	}
 	return rec, nil

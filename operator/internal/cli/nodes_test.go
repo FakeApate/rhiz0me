@@ -195,15 +195,15 @@ func TestParsePlatform(t *testing.T) {
 		{"plan9", 0, true},
 	}
 	for _, tc := range cases {
-		got, err := parsePlatform(tc.in)
+		got, err := parseFlag[factoryv1.Platform]("os", tc.in)
 		if tc.wantErr {
 			if err == nil {
-				t.Errorf("parsePlatform(%q): want error", tc.in)
+				t.Errorf("parseFlag(os, %q): want error", tc.in)
 			}
 			continue
 		}
 		if err != nil || got != tc.want {
-			t.Errorf("parsePlatform(%q) = %v,%v; want %v", tc.in, got, err, tc.want)
+			t.Errorf("parseFlag(os, %q) = %v,%v; want %v", tc.in, got, err, tc.want)
 		}
 	}
 }

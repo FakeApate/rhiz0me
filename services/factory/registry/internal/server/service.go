@@ -17,6 +17,7 @@ import (
 	"github.com/fakeapate/rhiz0me/services/factory/registry/internal/hub"
 	"github.com/fakeapate/rhiz0me/services/factory/registry/internal/model"
 	istore "github.com/fakeapate/rhiz0me/services/factory/registry/internal/store"
+	"github.com/fakeapate/rhiz0me/services/internal/enumtok"
 )
 
 // FactoryServer implements factory.v1.FactoryService. It reuses nodeHandler's record
@@ -84,11 +85,11 @@ func (s *FactoryServer) GetNode(ctx context.Context, req *connect.Request[factor
 
 func (s *FactoryServer) MintNode(ctx context.Context, req *connect.Request[factoryv1.MintNodeRequest]) (*connect.Response[factoryv1.MintNodeResponse], error) {
 	debug := req.Msg.GetProfile() == factoryv1.Profile_PROFILE_DEBUG
-	arch, ok := builder.NormalizeArch(archToString(req.Msg.GetArch()))
+	arch, ok := builder.NormalizeArch(enumtok.Token(enumtok.Default(req.Msg.GetArch())))
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported arch"))
 	}
-	platform, ok := builder.NormalizePlatform(platformToString(req.Msg.GetPlatform()))
+	platform, ok := builder.NormalizePlatform(enumtok.Token(enumtok.Default(req.Msg.GetPlatform())))
 	if !ok {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("unsupported platform"))
 	}
@@ -301,28 +302,5 @@ func (s *FactoryServer) DownloadArtifact(ctx context.Context, req *connect.Reque
 		if err != nil {
 			return connect.NewError(connect.CodeInternal, err)
 		}
-	}
-}
-
-// archToString maps the request enum back to the builder's arch token ("" = default).
-func archToString(a factoryv1.Arch) string {
-	switch a {
-	case factoryv1.Arch_ARCH_ARMV6L:
-		return "armv6l"
-	case factoryv1.Arch_ARCH_X86_64:
-		return "x86_64"
-	default:
-		return ""
-	}
-}
-
-// platformToString maps the request enum back to the builder's platform token
-// ("" = default linux).
-func platformToString(p factoryv1.Platform) string {
-	switch p {
-	case factoryv1.Platform_PLATFORM_LINUX:
-		return "linux"
-	default:
-		return ""
 	}
 }
