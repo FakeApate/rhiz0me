@@ -26,6 +26,9 @@ func New(path string) (*sqliteStore, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One connection serializes all access: a commit while another connection reads fails
+	// with "database is locked", and an in-memory database stays one database.
+	db.SetMaxOpenConns(1)
 	if err := applyMigrations(context.Background(), db); err != nil {
 		db.Close()
 		return nil, err

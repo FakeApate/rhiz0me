@@ -2,6 +2,8 @@ package sqlite
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"testing"
 
 	"github.com/fakeapate/rhiz0me/services/factory/registry/internal/model"
@@ -131,6 +133,29 @@ func TestRevokeTwiceKeepsTheFirstRevoke(t *testing.T) {
 	if e, _ := s.Audit(ctx, "a"); len(e) != 2 {
 		t.Fatalf("audit = %+v, want created and one revoked", e)
 	}
+}
+
+func TestWritesSucceedDuringReads(t *testing.T) {
+	s, err := New(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	ctx := context.Background()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 200 {
+			if _, err := s.ListSince(ctx, 0); err != nil {
+				t.Errorf("list: %v", err)
+				return
+			}
+		}
+	}()
+	for i := range 50 {
+		mustCreate(t, s, fmt.Sprint("n", i))
+	}
+	<-done
 }
 
 func TestRevokeUnknownNode(t *testing.T) {
