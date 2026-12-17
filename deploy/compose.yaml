@@ -75,10 +75,9 @@ services:
       dockerfile: deploy/Dockerfile.tor-client
     container_name: tor-client
     user: "0:0"
+    # No published port: SOCKS is an open proxy onto the credential-holding tor client,
+    # so only the monitor reaches it, over ops-net.
     networks: [ops-net]
-    # Loopback-only: this is an open proxy onto the credential-holding tor client.
-    ports:
-      - "127.0.0.1:9050:9050"
     volumes:
       # Read-only: the watcher reads credentials and revocation markers; the builder
       # is the sole writer (ADR 0006).
