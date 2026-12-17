@@ -166,10 +166,14 @@ func (s *pgStore) Revoke(ctx context.Context, id string) error {
 		return fmt.Errorf("acquire seq lock: %w", err)
 	}
 	q := s.q.WithTx(tx)
-	if _, err := q.NodeExists(ctx, id); errors.Is(err, pgx.ErrNoRows) {
+	node, err := q.GetNode(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
 		return model.ErrNotFound
 	} else if err != nil {
 		return err
+	}
+	if node.Lifecycle == model.LifecycleRevoked {
+		return nil // a second revoke keeps the first revoke's time and seq
 	}
 	max, err := q.MaxSeq(ctx)
 	if err != nil {

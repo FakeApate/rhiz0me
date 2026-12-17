@@ -186,17 +186,6 @@ func (q *Queries) MaxSeq(ctx context.Context) (int64, error) {
 	return column_1, err
 }
 
-const nodeExists = `-- name: NodeExists :one
-SELECT 1 FROM nodes WHERE id = $1
-`
-
-func (q *Queries) NodeExists(ctx context.Context, id string) (int32, error) {
-	row := q.db.QueryRow(ctx, nodeExists, id)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const revokeNode = `-- name: RevokeNode :exec
 UPDATE nodes SET lifecycle = $1, revoked_at = $2, seq = $3 WHERE id = $4
 `

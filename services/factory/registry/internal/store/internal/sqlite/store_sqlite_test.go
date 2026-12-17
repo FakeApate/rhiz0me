@@ -111,6 +111,28 @@ func TestRevokeFlipsLifecycleKeepsRowBumpsSeqAndAudits(t *testing.T) {
 	}
 }
 
+func TestRevokeTwiceKeepsTheFirstRevoke(t *testing.T) {
+	s := openTestStore(t)
+	ctx := context.Background()
+	mustCreate(t, s, "a")
+	if err := s.Revoke(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := s.Get(ctx, "a")
+	before, _ := s.ListSince(ctx, 0)
+	if err := s.Revoke(ctx, "a"); err != nil {
+		t.Fatalf("second revoke: %v", err)
+	}
+	again, _ := s.Get(ctx, "a")
+	after, _ := s.ListSince(ctx, 0)
+	if again.RevokedAt != first.RevokedAt || after[0].Seq != before[0].Seq {
+		t.Fatalf("second revoke changed the node: %+v seq %d, was %+v seq %d", again, after[0].Seq, first, before[0].Seq)
+	}
+	if e, _ := s.Audit(ctx, "a"); len(e) != 2 {
+		t.Fatalf("audit = %+v, want created and one revoked", e)
+	}
+}
+
 func TestRevokeUnknownNode(t *testing.T) {
 	s := openTestStore(t)
 	if err := s.Revoke(context.Background(), "ghost"); err != model.ErrNotFound {

@@ -13,9 +13,6 @@ FROM nodes WHERE id = $1;
 SELECT seq, id, manifest_sha256, lifecycle, revoked_at
 FROM nodes WHERE seq > $1 ORDER BY seq ASC;
 
--- name: NodeExists :one
-SELECT 1 FROM nodes WHERE id = $1;
-
 -- name: RevokeNode :exec
 UPDATE nodes SET lifecycle = $1, revoked_at = $2, seq = $3 WHERE id = $4;
 

@@ -118,12 +118,15 @@ func (s *sqliteStore) Revoke(ctx context.Context, id string) error {
 	}
 	defer tx.Rollback()
 	q := s.q.WithTx(tx)
-	_, err = q.NodeExists(ctx, id)
+	node, err := q.GetNode(ctx, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return model.ErrNotFound
 	}
 	if err != nil {
 		return err
+	}
+	if node.Lifecycle == model.LifecycleRevoked {
+		return nil // a second revoke keeps the first revoke's time and seq
 	}
 	seq, err := nextSeq(ctx, q)
 	if err != nil {
