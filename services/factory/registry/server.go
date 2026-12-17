@@ -72,7 +72,7 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, key ed255
 		return err
 	}
 	guard := mtls.NewGuard(allowed, log.Printf)
-	httpSrv := &http.Server{Handler: handler, TLSConfig: tlsCfg, ConnState: guard.ConnState, ReadHeaderTimeout: 5 * time.Second}
+	httpSrv := &http.Server{Handler: monitorReadsOnly(handler, allowed), TLSConfig: tlsCfg, ConnState: guard.ConnState, ReadHeaderTimeout: 5 * time.Second}
 	go guard.Run(ctx, 5*time.Second)
 	go func() {
 		<-ctx.Done()
@@ -83,4 +83,30 @@ func serve(ctx context.Context, ln net.Listener, handler http.Handler, key ed255
 		return err
 	}
 	return nil
+}
+
+// monitorReads are the only RPCs the Monitor's key may call: it mirrors the roster and builds.
+var monitorReads = map[string]bool{
+	factoryv1connect.FactoryServiceListNodesProcedure:  true,
+	factoryv1connect.FactoryServiceWatchNodesProcedure: true,
+	factoryv1connect.FactoryServiceListJobsProcedure:   true,
+}
+
+// monitorReadsOnly refuses every other request from the Monitor's key, so a compromised
+// Monitor cannot mint, revoke or download nodes.
+func monitorReadsOnly(next http.Handler, allowed func() (mtls.Pins, error)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !monitorReads[r.URL.Path] {
+			pins, err := allowed()
+			if err != nil {
+				http.Error(w, "reading pins failed", http.StatusServiceUnavailable)
+				return
+			}
+			if name, _ := mtls.PeerName(r.TLS, pins); name == "monitor" {
+				http.Error(w, "the monitor may only read", http.StatusForbidden)
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }

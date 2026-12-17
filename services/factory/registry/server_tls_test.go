@@ -111,6 +111,36 @@ func TestServeAcceptsPinnedOperatorAndMonitor(t *testing.T) {
 	}
 }
 
+func TestServeLetsTheMonitorOnlyRead(t *testing.T) {
+	dir := t.TempDir()
+	cfg := Config{PubDir: dir, MonitorPub: filepath.Join(dir, "monitor.pub")}
+	op, mon := newKey(t), newKey(t)
+	writeAtomic(t, operatorsPath(cfg), mtls.FormatPin("alice", op.Public().(ed25519.PublicKey))+"\n")
+	writeAtomic(t, cfg.MonitorPub, mtls.FormatPin("monitor", mon.Public().(ed25519.PublicKey))+"\n")
+	addr, fk := startTLS(t, cfg)
+	fpub := fk.Public().(ed25519.PublicKey)
+
+	deleteAs := func(key ed25519.PrivateKey) error {
+		tc, err := mtls.ClientConfig(key, "factory", func() (ed25519.PublicKey, error) { return fpub, nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := factoryv1connect.NewFactoryServiceClient(mtls.HTTPClient(tc), "https://"+addr)
+		_, err = c.DeleteNode(context.Background(), connect.NewRequest(&factoryv1.DeleteNodeRequest{Id: "n1"}))
+		return err
+	}
+	if code := connect.CodeOf(deleteAs(mon)); code != connect.CodePermissionDenied {
+		t.Errorf("monitor DeleteNode: code %v, want permission_denied", code)
+	}
+	// The stub leaves DeleteNode unimplemented, so reaching it proves the operator got through.
+	if code := connect.CodeOf(deleteAs(op)); code != connect.CodeUnimplemented {
+		t.Errorf("operator DeleteNode: code %v, want unimplemented", code)
+	}
+	if err := callListNodes(addr, fpub, mon); err != nil {
+		t.Errorf("monitor ListNodes: %v", err)
+	}
+}
+
 func TestServeStartsAndRejectsWithNoPinFiles(t *testing.T) {
 	dir := t.TempDir()
 	cfg := Config{PubDir: dir, MonitorPub: filepath.Join(dir, "monitor.pub")}
