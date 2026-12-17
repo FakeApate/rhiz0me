@@ -97,6 +97,20 @@ jobs:
         run: |
           RHIZ0ME_TEST_PG_URL=postgres://postgres:test@127.0.0.1:5432 ./scripts/test-pg.sh
 
+  vault-watch:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:bookworm
+    timeout-minutes: 10
+    steps:
+      - name: tooling
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends inotify-tools socat
+      - uses: actions/checkout@v7
+      - name: tor client vault watcher
+        run: ./scripts/vault-watch-test.sh
+
   docs:
     runs-on: ubuntu-latest
     container:
