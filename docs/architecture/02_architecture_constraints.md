@@ -3,7 +3,8 @@
 **Status:** authoritative
 
 Constraints bind every later decision. Most follow from the threat model: a `Node` runs
-unattended on an untrusted host, so the guarantees are structural, not preferences. Weakening
+unattended on a honeypot host that is expected to be compromised, and the recorded actor
+controls that host, so the guarantees are structural, not preferences. Weakening
 one breaks a guarantee elsewhere, so the [invariants](#security-and-trust-invariants) do not
 move without a new ADR.
 
@@ -33,6 +34,9 @@ These hold across every component and do not weaken:
   relay: it can delay or drop a message, it cannot forge one.
 - A `Node` executes only code embedded in its binary at mint. Its runtime inputs are config,
   the host facts its backend reads, and the sockets it proxies to. There is no remote execution path to authorize.
+  A node observes and proxies; it does not attack, spread, escalate privilege, or alter its host.
+- A prod `Node` is silent, carries no build fingerprint, and keeps no disk state, because the
+  recorded actor controls the host. See [sensor opacity](08_concepts.md#sensor-opacity).
 
 ## Conventions
 

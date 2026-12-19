@@ -1,9 +1,15 @@
 # Rhiz0me
 
-Rhiz0me is a decentralized **[removed] server** for  hosts. It mints,
+Rhiz0me is a decentralized **honeypot monitoring server** for honeypot hosts. It mints,
 certifies, and monitors hardened agents (`Node`s) that run as Tor v3 onion services, discoverable
 only by a holder of the right client-auth credential. There is no central, addressable control
 plane: the operator drives a private estate of nodes, not a shared public service.
+
+Each `Node` is a sensor on a honeypot host the operator owns and deliberately exposes to
+attack. The host is expected to be compromised, and the recorded actor controls it. A prod
+build is therefore silent, carries no build fingerprint, and writes nothing to disk: an actor
+who identifies the sensor changes behavior, and the recording loses its value. See
+[ADR 0011](docs/decisions/0011-sensor-opacity-on-a-compromised-host.md).
 
 ## What it does
 
@@ -17,8 +23,11 @@ plane: the operator drives a private estate of nodes, not a shared public servic
 - **Proxies services.** Every onion virtual port other than management maps to an upstream on the
   host: a raw TCP splice, or an HTTP forward with a rewritten `Host` header.
 
-Rhiz0me does not execute remote payloads. The node ships with a fixed capability set, and the only
-inputs it accepts at runtime are its config and the client-auth credential minted with it.
+A node observes and proxies. It does not attack, spread, escalate privilege, or alter its host.
+It runs only the code compiled into it, and the only inputs it accepts at runtime are its config
+and the client-auth credential minted with it. The port proxy reaches services on the honeypot
+over Tor, including a control port an actor opens there, so the operator can characterize it
+from outside the host.
 
 ## Quick start
 
