@@ -19,3 +19,4 @@ decisions form.
 | [0008](../decisions/0008-durable-build-history-mirror.md) | Durable build history mirror | accepted |
 | [0009](../decisions/0009-operator-mtls-with-minted-identity.md) | Operator mTLS with a Factory-minted identity | accepted |
 | [0010](../decisions/0010-sysinfo-for-host-information.md) | sysinfo for host information | accepted |
+| [0011](../decisions/0011-sensor-opacity-on-a-compromised-host.md) | Sensor opacity on a compromised host | accepted |

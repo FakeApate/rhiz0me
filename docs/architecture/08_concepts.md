@@ -4,8 +4,9 @@
 
 ## Hash-anchored integrity
 
-A `Node` binary runs unattended on an untrusted host, so the system rejects any binary it did
-not certify. A running binary cannot verify itself, so the trust root sits outside the node.
+A `Node` binary runs unattended on a honeypot host that is expected to be compromised, so the
+system rejects any binary it did not certify. A running binary cannot verify itself, so the
+trust root sits outside the node.
 The `Factory`'s `Trust DB` certifies each manifest, the manifest certifies the binary by
 SHA-256, and any mismatch is rejected. The `Factory` is the trust root; the node binary carries
 no self-signature, because a tampered binary would skip the check. See
@@ -117,6 +118,10 @@ upgrades. The target must be `host:port` or `http://host:port`; a scheme-prefixe
 operator selects forwarding rather than splicing. The proxy reads the current config on every
 connection, so a config push takes effect without a restart.
 
+An upstream is any service reachable from the honeypot, including a control port an actor
+opened on it. Reaching that port over Tor lets the operator characterize it without touching
+the host.
+
 ## Build history mirror
 
 The `Factory` keeps build jobs and their summaries in memory and retains terminal jobs for its
@@ -132,6 +137,25 @@ history:
 - It carries state, timing, and error. Build log text is streamed live by `WatchJob` and is not
   persisted, on either side.
 - It is operational evidence, not a trust anchor: a compromised `Monitor` can rewrite it.
+
+## Sensor opacity
+
+A `Node` is a sensor on a honeypot host that is expected to be compromised, so the recorded
+actor controls the host and can enumerate its processes, files, and open ports. An actor who
+identifies the sensor changes behavior, so the recording loses its value and the sensor becomes
+a target. Opacity is a correctness property of the recording, not secrecy for its own sake.
+
+Four properties carry it, each described in its own section: the prod build is silent and
+carries no build fingerprint ([static binary and build
+hygiene](#static-binary-and-build-hygiene)), the node writes nothing to disk ([diskless
+state](#diskless-state)), it opens no clearnet listener ([restricted
+discovery](#restricted-discovery)), and its circuits resist entry-guard discovery
+([vanguards](#vanguards)). Installation is out of band, so the host carries no service unit or
+package record.
+
+Opacity ends at the host's administrator, who is the operator. It is not evasion of a defender:
+the operator owns the host, places the sensor, and is the only party it reports to. See
+[sensor opacity on a compromised host](../decisions/0011-sensor-opacity-on-a-compromised-host.md).
 
 ## Static binary and build hygiene
 

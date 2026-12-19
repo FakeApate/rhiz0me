@@ -1,6 +1,8 @@
 # AGENTS.md
 
-Rhiz0me is a decentralized [removed] server. The architecture under `docs/` is the
+Rhiz0me is a decentralized honeypot monitoring server. Each `Node` is a sensor on a honeypot
+host the operator owns and deliberately exposes to attack, so the host is expected to be
+compromised and the recorded actor controls it. The architecture under `docs/` is the
 source of truth. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before changing anything; this file is
 the short map for coding agents.
 
@@ -43,7 +45,11 @@ the short map for coding agents.
   onion service. There is no clearnet listener, route selector, or second credential.
 - **No remote execution.** A node runs only its embedded code. Its runtime inputs are config,
   the host facts its backend reads, and the sockets it proxies to. It reads no
-  operator-supplied path.
+  operator-supplied path. A node observes and proxies; it does not attack, spread, escalate
+  privilege, or alter its host.
+- **Sensor opacity.** A prod node is silent, carries no build fingerprint, and keeps no disk
+  state, because the recorded actor controls the host. Do not add stdout, stderr, a version
+  flag, a service unit, or any other host-visible marker to the prod profile (ADR 0011).
 - **Contracts first.** Change `contracts/proto` and regenerate `gen/`; change
   `contracts/node-protocol/messages.schema.json` and update the hand-maintained Rust and Go types
   plus both conformance tests.
