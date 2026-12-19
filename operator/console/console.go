@@ -11,9 +11,9 @@ import (
 	"sync"
 	"time"
 
-	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
+	"github.com/fakeapate/rhiz0me/operator/internal/enumtok"
 )
 
 // ConfigView is a node's config (current or desired) for rendering.
@@ -539,7 +539,7 @@ func (c *Core) applySampleLocked(s *monitorv1.TelemetrySample) {
 	if !ok {
 		return
 	}
-	n.Reachability = reachabilityStr(s.GetReachability())
+	n.Reachability = enumtok.Token(enumtok.Default(s.GetReachability()))
 	n.RTTMs = s.GetRttMs()
 	n.LastChecked = s.GetCheckedAt()
 	c.nodes[s.GetId()] = n
@@ -574,15 +574,15 @@ func nodeViewFromProto(n *monitorv1.Node) NodeView {
 	r := n.GetRecord()
 	v := NodeView{
 		ID:             r.GetId(),
-		Lifecycle:      lifecycleStr(r.GetLifecycle()),
-		Reachability:   reachabilityStr(n.GetReachability()),
+		Lifecycle:      enumtok.Token(enumtok.Default(r.GetLifecycle())),
+		Reachability:   enumtok.Token(enumtok.Default(n.GetReachability())),
 		RTTMs:          n.GetRttMs(),
 		LastChecked:    n.GetLastChecked(),
 		OnionURL:       r.GetOnionUrl(),
 		SyncedAt:       n.GetSyncedAt(),
-		Arch:           archStr(r.GetArch()),
-		Platform:       platformStr(r.GetPlatform()),
-		Profile:        profileStr(r.GetProfile()),
+		Arch:           enumtok.Token(enumtok.Default(r.GetArch())),
+		Platform:       enumtok.Token(enumtok.Default(r.GetPlatform())),
+		Profile:        enumtok.Token(enumtok.Default(r.GetProfile())),
 		MgmtPort:       r.GetMgmtPort(),
 		ManifestSHA256: r.GetManifestSha256(),
 	}
@@ -594,27 +594,6 @@ func nodeViewFromProto(n *monitorv1.Node) NodeView {
 		v.SysInfo = newSysInfoView(si)
 	}
 	return v
-}
-
-// archStr / platformStr map the factory record's enums to the contract's string
-// literals, applying the additive-default (absent -> x86_64 / linux) so a node minted
-// before these fields existed still renders a concrete value.
-func archStr(a factoryv1.Arch) string {
-	if a == factoryv1.Arch_ARCH_ARMV6L {
-		return "armv6l"
-	}
-	return "x86_64"
-}
-
-func platformStr(factoryv1.Platform) string {
-	return "linux"
-}
-
-func profileStr(p factoryv1.Profile) string {
-	if p == factoryv1.Profile_PROFILE_DEBUG {
-		return "debug"
-	}
-	return "prod"
 }
 
 func configViewFromProto(c *monitorv1.NodeConfig) ConfigView {
@@ -656,24 +635,6 @@ func (c *Core) FetchNode(ctx context.Context, id string) (NodeView, bool) {
 	v, ok := c.nodes[id]
 	c.mu.Unlock()
 	return v, ok
-}
-
-func reachabilityStr(r monitorv1.Reachability) string {
-	switch r {
-	case monitorv1.Reachability_REACHABILITY_REACHABLE:
-		return "reachable"
-	case monitorv1.Reachability_REACHABILITY_UNREACHABLE:
-		return "unreachable"
-	default:
-		return "unknown"
-	}
-}
-
-func lifecycleStr(l factoryv1.Lifecycle) string {
-	if l == factoryv1.Lifecycle_LIFECYCLE_REVOKED {
-		return "revoked"
-	}
-	return "active"
 }
 
 // RefreshSysInfo fetches the node's host telemetry live and stores it in the node's view.

@@ -63,9 +63,13 @@ func TestResolveTarget(t *testing.T) {
 	}
 	for _, tc := range cases {
 		got, ok := ResolveTarget(tc.platform, tc.arch)
-		if ok != tc.ok || got != tc.want {
+		if ok != tc.ok || got.Triple != tc.want {
 			t.Errorf("ResolveTarget(%q,%q) = %q,%v; want %q,%v",
-				tc.platform, tc.arch, got, ok, tc.want, tc.ok)
+				tc.platform, tc.arch, got.Triple, ok, tc.want, tc.ok)
+		}
+		if ok && got.Binary != NodeFileName {
+			t.Errorf("ResolveTarget(%q,%q).Binary = %q; want %q",
+				tc.platform, tc.arch, got.Binary, NodeFileName)
 		}
 	}
 
@@ -146,10 +150,14 @@ func TestProdHardeningFlags(t *testing.T) {
 	}
 }
 
-// NodeBinary is the deposited binary's filename: always "node" (the node is Linux-only).
-func TestNodeBinary(t *testing.T) {
-	if got := NodeBinary(); got != "node" {
-		t.Errorf("NodeBinary() = %q; want node", got)
+// BinaryName is the deposited binary's filename for a (platform, arch) pair, and
+// falls back to NodeFileName for a pair this factory does not build.
+func TestBinaryName(t *testing.T) {
+	if got := BinaryName(PlatformLinux, ArchARMv6); got != "node" {
+		t.Errorf("BinaryName(linux, armv6l) = %q; want node", got)
+	}
+	if got := BinaryName("plan9", ArchAMD64); got != NodeFileName {
+		t.Errorf("BinaryName(plan9, x86_64) = %q; want %q", got, NodeFileName)
 	}
 }
 

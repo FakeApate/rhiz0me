@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/reflect/protoreflect"
 
 	factoryv1 "github.com/fakeapate/rhiz0me/gen/factory/v1"
 	"github.com/fakeapate/rhiz0me/operator/client"
+	"github.com/fakeapate/rhiz0me/operator/internal/enumtok"
 )
 
 func isUnreachable(err error) bool { return errors.Is(err, client.ErrFactoryUnreachable) }
@@ -41,7 +44,7 @@ func nodesLs(opts *options) *cobra.Command {
 			fmt.Fprintln(tw, "ID\tLIFECYCLE\tPLATFORM\tARCH\tPROFILE\tONION\tMINTED")
 			for _, n := range nodes {
 				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-					n.GetId(), lifecycleStr(n), platformStr(n), archStr(n), profileStr(n), n.GetOnionUrl(), n.GetMintedAt())
+					n.GetId(), enumtok.Token(n.GetLifecycle()), enumtok.Token(enumtok.Default(n.GetPlatform())), enumtok.Token(enumtok.Default(n.GetArch())), enumtok.Token(enumtok.Default(n.GetProfile())), n.GetOnionUrl(), n.GetMintedAt())
 			}
 			return tw.Flush()
 		},
@@ -64,10 +67,10 @@ func nodesInspect(opts *options) *cobra.Command {
 				return writeJSON(w, n)
 			}
 			fmt.Fprintf(w, "id:              %s\n", n.GetId())
-			fmt.Fprintf(w, "lifecycle:       %s\n", lifecycleStr(n))
-			fmt.Fprintf(w, "arch:            %s\n", archStr(n))
-			fmt.Fprintf(w, "platform:        %s\n", platformStr(n))
-			fmt.Fprintf(w, "profile:         %s\n", profileStr(n))
+			fmt.Fprintf(w, "lifecycle:       %s\n", enumtok.Token(n.GetLifecycle()))
+			fmt.Fprintf(w, "arch:            %s\n", enumtok.Token(enumtok.Default(n.GetArch())))
+			fmt.Fprintf(w, "platform:        %s\n", enumtok.Token(enumtok.Default(n.GetPlatform())))
+			fmt.Fprintf(w, "profile:         %s\n", enumtok.Token(enumtok.Default(n.GetProfile())))
 			fmt.Fprintf(w, "onion:           %s\n", n.GetOnionUrl())
 			fmt.Fprintf(w, "mgmt_port:       %d\n", n.GetMgmtPort())
 			fmt.Fprintf(w, "minted_at:       %s\n", n.GetMintedAt())
@@ -89,33 +92,6 @@ func nodeErr(err error, id, addr string) error {
 	return factoryErr(err, addr)
 }
 
-func lifecycleStr(n *factoryv1.ProvisioningRecord) string {
-	switch n.GetLifecycle() {
-	case factoryv1.Lifecycle_LIFECYCLE_REVOKED:
-		return "revoked"
-	case factoryv1.Lifecycle_LIFECYCLE_ACTIVE:
-		return "active"
-	default:
-		// A correct factory never sends UNSPECIFIED; surface it rather than mask
-		// it as active, so a data issue is visible.
-		return "unspecified"
-	}
-}
-
-func archStr(n *factoryv1.ProvisioningRecord) string {
-	if n.GetArch() == factoryv1.Arch_ARCH_ARMV6L {
-		return "armv6l"
-	}
-	return "x86_64"
-}
-
-func profileStr(n *factoryv1.ProvisioningRecord) string {
-	if n.GetProfile() == factoryv1.Profile_PROFILE_DEBUG {
-		return "debug"
-	}
-	return "prod"
-}
-
 func nodesMint(opts *options) *cobra.Command {
 	var profileFlag, archFlag, osFlag string
 	c := &cobra.Command{
@@ -123,15 +99,15 @@ func nodesMint(opts *options) *cobra.Command {
 		Short: "Mint a node and stream its build",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			profile, err := parseProfile(profileFlag)
+			profile, err := parseFlag[factoryv1.Profile]("profile", profileFlag)
 			if err != nil {
 				return err
 			}
-			arch, err := parseArch(archFlag)
+			arch, err := parseFlag[factoryv1.Arch]("arch", archFlag)
 			if err != nil {
 				return err
 			}
-			platform, err := parsePlatform(osFlag)
+			platform, err := parseFlag[factoryv1.Platform]("os", osFlag)
 			if err != nil {
 				return err
 			}
@@ -181,39 +157,16 @@ func nodesMint(opts *options) *cobra.Command {
 	return c
 }
 
-func parseProfile(s string) (factoryv1.Profile, error) {
-	switch s {
-	case "prod":
-		return factoryv1.Profile_PROFILE_PROD, nil
-	case "debug":
-		return factoryv1.Profile_PROFILE_DEBUG, nil
-	default:
-		return 0, fmt.Errorf("invalid --profile %q (want prod|debug)", s)
+// parseFlag reads an enum flag by its token, such as "x86_64" for --arch.
+func parseFlag[E interface {
+	~int32
+	protoreflect.Enum
+}](flag, s string) (E, error) {
+	v, ok := enumtok.Parse[E](s)
+	if !ok {
+		return v, fmt.Errorf("invalid --%s %q (want %s)", flag, s, strings.Join(enumtok.Tokens[E](), "|"))
 	}
-}
-
-func parseArch(s string) (factoryv1.Arch, error) {
-	switch s {
-	case "x86_64":
-		return factoryv1.Arch_ARCH_X86_64, nil
-	case "armv6l":
-		return factoryv1.Arch_ARCH_ARMV6L, nil
-	default:
-		return 0, fmt.Errorf("invalid --arch %q (want x86_64|armv6l)", s)
-	}
-}
-
-func parsePlatform(s string) (factoryv1.Platform, error) {
-	switch s {
-	case "linux":
-		return factoryv1.Platform_PLATFORM_LINUX, nil
-	default:
-		return 0, fmt.Errorf("invalid --os %q (want linux)", s)
-	}
-}
-
-func platformStr(*factoryv1.ProvisioningRecord) string {
-	return "linux"
+	return v, nil
 }
 
 func nodesRm(opts *options) *cobra.Command {

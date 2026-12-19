@@ -10,6 +10,7 @@ import (
 	"connectrpc.com/connect"
 
 	monitorv1 "github.com/fakeapate/rhiz0me/gen/monitor/v1"
+	"github.com/fakeapate/rhiz0me/services/internal/enumtok"
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/hub"
 	"github.com/fakeapate/rhiz0me/services/monitor/internal/model"
 )
@@ -159,22 +160,12 @@ func rosterKindToProto(k model.RosterChangeKind) monitorv1.ChangeKind {
 
 // telemetryToSample maps the internal hub event to the proto sample.
 func telemetryToSample(ev hub.TelemetryEvent) *monitorv1.TelemetrySample {
+	r, _ := enumtok.Parse[monitorv1.Reachability](ev.Reachability)
 	return &monitorv1.TelemetrySample{
 		Id:           ev.ID,
-		Reachability: reachabilityFromString(ev.Reachability),
+		Reachability: enumtok.Default(r), // anything unrecognized is unknown
 		RttMs:        ev.RTTMs,
 		CheckedAt:    ev.CheckedAt,
-	}
-}
-
-func reachabilityFromString(s string) monitorv1.Reachability {
-	switch s {
-	case "reachable":
-		return monitorv1.Reachability_REACHABILITY_REACHABLE
-	case "unreachable":
-		return monitorv1.Reachability_REACHABILITY_UNREACHABLE
-	default:
-		return monitorv1.Reachability_REACHABILITY_UNKNOWN
 	}
 }
 
