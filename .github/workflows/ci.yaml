@@ -12,7 +12,7 @@ jobs:
   rust:
     runs-on: ubuntu-latest
     container:
-      image: rust:1-bookworm
+      image: public.ecr.aws/docker/library/rust:1-bookworm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -42,7 +42,7 @@ jobs:
   go:
     runs-on: ubuntu-latest
     container:
-      image: golang:1.26-bookworm
+      image: public.ecr.aws/docker/library/golang:1.26-bookworm
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -57,7 +57,7 @@ jobs:
   generated:
     runs-on: ubuntu-latest
     container:
-      image: golang:1.26-bookworm
+      image: public.ecr.aws/docker/library/golang:1.26-bookworm
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -83,7 +83,7 @@ jobs:
   postgres:
     runs-on: ubuntu-latest
     container:
-      image: golang:1.26-bookworm
+      image: public.ecr.aws/docker/library/golang:1.26-bookworm
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -100,7 +100,7 @@ jobs:
   vault-watch:
     runs-on: ubuntu-latest
     container:
-      image: debian:bookworm
+      image: public.ecr.aws/docker/library/debian:bookworm
     timeout-minutes: 10
     steps:
       - name: tooling
@@ -114,7 +114,7 @@ jobs:
   docs:
     runs-on: ubuntu-latest
     container:
-      image: debian:bookworm
+      image: public.ecr.aws/docker/library/debian:bookworm
     timeout-minutes: 10
     steps:
       - name: tooling
