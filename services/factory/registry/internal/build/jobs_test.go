@@ -255,11 +255,7 @@ func TestJobManagerDepositsAfterCommit(t *testing.T) {
 	m := NewJobManager(&credGen{}, st, dataRoot, vault)
 
 	job := m.Enqueue(false, "", "")
-	_, live, cancel := job.Subscribe()
-	defer cancel()
-	collect(live)
-
-	if s := job.Snapshot(); s.State != model.JobSucceeded {
+	if s := waitTerminal(t, job); s.State != model.JobSucceeded {
 		t.Fatalf("state = %q (%s), want succeeded", s.State, s.Error)
 	}
 	if got, err := os.ReadFile(filepath.Join(vault, job.NodeID+builder.CredSuffix)); err != nil || string(got) != "cred" {
