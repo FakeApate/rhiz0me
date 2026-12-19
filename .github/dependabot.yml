@@ -1,0 +1,60 @@
+# Dependabot version updates. One entry per package ecosystem; `directories`
+# lists every manifest location that ecosystem owns.
+# https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+#
+# Minor and patch bumps are grouped into one pull request per ecosystem, because
+# every pull request runs the full six-job CI matrix. Majors stay separate so
+# each gets its own review.
+
+version: 2
+updates:
+  # The node and its two sibling crates. Each has its own Cargo.lock and is not
+  # a workspace member, so each is a separate manifest location.
+  - package-ecosystem: "cargo"
+    directories:
+      - "/node"
+      - "/node/keyfmt"
+      - "/node/credgen"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo-minor-patch:
+        update-types: ["minor", "patch"]
+    ignore:
+      # sysinfo is pinned to the version arti uses so the binary holds one copy.
+      # Bump it together with arti, never on its own. See node/README.md.
+      - dependency-name: "sysinfo"
+
+  # The four Go modules.
+  - package-ecosystem: "gomod"
+    directories:
+      - "/gen"
+      - "/mtls"
+      - "/operator"
+      - "/services"
+    schedule:
+      interval: "weekly"
+    groups:
+      gomod-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Actions used by .github/workflows. The value is "/", not the workflow path.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Base images in deploy/. Coverage here is partial: Dependabot does not support
+  # multi-stage builds and updates only the first FROM, so Dockerfile.builder,
+  # Dockerfile.migrate and Dockerfile.monitor are not fully tracked. Check the
+  # golang, rust and distroless tags by hand when bumping toolchains.
+  - package-ecosystem: "docker"
+    directory: "/deploy"
+    schedule:
+      interval: "weekly"
+    groups:
+      docker-minor-patch:
+        update-types: ["minor", "patch"]
