@@ -5,5 +5,5 @@
 # is baked in: the script reads the per-service credentials from podman secrets
 # (mounted at /run/secrets/*) at first-init time.
 #   build context = rhiz0me repo root (compose sets context: ..)
-FROM postgres:17
+FROM postgres:19
 COPY deploy/postgres-init.sh /docker-entrypoint-initdb.d/10-init.sh
