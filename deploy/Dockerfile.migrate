@@ -1,7 +1,7 @@
 # Schema migrator: applies db/<database>/migrations to a Postgres database before the
 # services start. Build context = rhiz0me repo root.
 #   docker build -f deploy/Dockerfile.migrate -t rhiz0me-migrate .
-FROM golang:1.26-bookworm AS build
+FROM golang:1.27-bookworm AS build
 WORKDIR /src
 COPY gen/go.mod gen/go.sum ./gen/
 COPY mtls/go.mod mtls/go.sum* ./mtls/

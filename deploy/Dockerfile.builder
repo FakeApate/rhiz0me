@@ -12,7 +12,7 @@ COPY node/keyfmt/ ./node/keyfmt/
 COPY node/credgen/ ./node/credgen/
 RUN cargo install --path node/credgen --root /out
 
-FROM golang:1.26-bookworm AS factory
+FROM golang:1.27-bookworm AS factory
 WORKDIR /src
 # services replaces the shared `gen` module with ../gen, so gen/go.mod must be present
 # for `go mod download` (and gen/ source for the build). Copy the go.mod/go.sum first so
